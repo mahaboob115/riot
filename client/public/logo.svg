@@ -1,63 +1,102 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" shape-rendering="geometricPrecision">
   <defs>
-    <!-- Background Gradient -->
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0a1914" />
-      <stop offset="50%" stop-color="#050a08" />
-      <stop offset="100%" stop-color="#020403" />
+    <!-- Deep Obsidian Emerald Background -->
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f2922" />
+      <stop offset="48%" stop-color="#071310" />
+      <stop offset="100%" stop-color="#030706" />
     </linearGradient>
 
-    <!-- Emerald Glow Gradient -->
-    <linearGradient id="primaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#10b981" />
-      <stop offset="50%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
-    </linearGradient>
+    <!-- Crisp Top Highlight Sheen (no blur) -->
+    <radialGradient id="sheen" cx="50%" cy="15%" r="65%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#10b981" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
 
-    <!-- Accent Teal Gradient -->
-    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#34d399" />
+    <!-- Vibrant Emerald-to-Cyan Brand Gradient -->
+    <linearGradient id="brand" x1="110" y1="90" x2="405" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="45%" stop-color="#10b981" />
       <stop offset="100%" stop-color="#06b6d4" />
     </linearGradient>
 
-    <!-- Shadow filter -->
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="16" result="blur" />
-      <feComposite in="SourceGraphic" in2="blur" operator="over" />
-    </filter>
+    <!-- Bright Edge Highlight Gradient -->
+    <linearGradient id="rim" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.75" />
+      <stop offset="50%" stop-color="#10b981" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.65" />
+    </linearGradient>
+
+    <!-- Inner Shield Fill -->
+    <linearGradient id="shieldBg" x1="256" y1="76" x2="256" y2="436" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.05" />
+    </linearGradient>
   </defs>
 
-  <!-- Squircle Base for App Icon -->
-  <rect width="512" height="512" rx="120" fill="url(#bgGrad)" />
+  <!-- App Icon Squircle Base -->
+  <rect x="0" y="0" width="512" height="512" rx="118" fill="url(#bg)" />
+  <rect x="0" y="0" width="512" height="512" rx="118" fill="url(#sheen)" />
 
-  <!-- Subtle Rim Light Border -->
-  <rect width="504" height="504" x="4" y="4" rx="116" fill="none" stroke="url(#accentGrad)" stroke-width="2.5" opacity="0.35" />
+  <!-- Crisp Outer Rim -->
+  <rect x="8" y="8" width="496" height="496" rx="110" fill="none" stroke="url(#rim)" stroke-width="5" />
 
-  <!-- Ambient Glow Behind Symbol -->
-  <circle cx="256" cy="256" r="140" fill="#10b981" opacity="0.12" filter="url(#glow)" />
+  <!-- Geometric Chat-Shield Frame -->
+  <path
+    d="M256 78
+       L396 124
+       C406 127 412 136 412 146
+       V254
+       C412 338 352 402 264 434
+       C259 436 253 436 248 434
+       C160 402 100 338 100 254
+       V146
+       C100 136 106 127 116 124
+       Z"
+    fill="url(#shieldBg)"
+    stroke="url(#brand)"
+    stroke-width="14"
+    stroke-linejoin="round"
+  />
 
-  <!-- Iconic 'R' & Shield Emblem for Riot -->
-  <g transform="translate(10, 0)">
-    <!-- Vertical Spine of R -->
-    <rect x="156" y="140" width="46" height="232" rx="23" fill="url(#primaryGrad)" />
-    
-    <!-- Top Loop of R -->
-    <path d="M182 140 H280 C336 140 376 172 376 226 C376 280 336 312 280 312 H182" 
-          fill="none" 
-          stroke="url(#accentGrad)" 
-          stroke-width="46" 
-          stroke-linecap="round" 
-          stroke-linejoin="round" />
+  <!-- Razor-Sharp Geometric 'R' Monogram -->
+  <!-- Left Vertical Pillar -->
+  <path
+    d="M174 164
+       H216
+       V348
+       H174
+       Z"
+    fill="url(#brand)"
+  />
 
-    <!-- Dynamic Diagonal Kick of R with Cyber Blade Angle -->
-    <path d="M260 290 L356 372" 
-          fill="none" 
-          stroke="url(#primaryGrad)" 
-          stroke-width="46" 
-          stroke-linecap="round" />
+  <!-- Upper Bowl of R -->
+  <path
+    d="M206 164
+       H282
+       C326 164 352 190 352 226
+       C352 262 326 288 282 288
+       H206
+       V250
+       H276
+       C298 250 310 240 310 226
+       C310 212 298 202 276 202
+       H206
+       Z"
+    fill="url(#brand)"
+  />
 
-    <!-- Security Node Core Indicator in the Loop -->
-    <circle cx="270" cy="226" r="18" fill="#34d399" filter="url(#glow)" />
-    <circle cx="270" cy="226" r="8" fill="#ffffff" />
-  </g>
+  <!-- Crisp Angular Cyber Leg of R -->
+  <path
+    d="M262 276
+       L308 276
+       L358 348
+       H310
+       Z"
+    fill="#ffffff"
+  />
+
+  <!-- Bright Precision Lock Core Dot inside Bowl -->
+  <rect x="242" y="216" width="20" height="20" rx="5" fill="#ffffff" />
 </svg>

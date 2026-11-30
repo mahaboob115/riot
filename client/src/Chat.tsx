@@ -410,8 +410,8 @@ function LiveCameraModal({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: mode },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
         },
         audio: false,
       });
@@ -467,7 +467,7 @@ function LiveCameraModal({
         }
       },
       'image/jpeg',
-      0.9,
+      0.95,
     );
   };
 
@@ -816,6 +816,7 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
 
   const bottom = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const nativeCamRef = useRef<HTMLInputElement>(null);
   const storyFileRef = useRef<HTMLInputElement>(null);
   const backupImportRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; start: number } | null>(null);
@@ -942,13 +943,59 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
     return () => window.clearInterval(t);
   }, [recSecs === null]);
 
+  const optimizeCameraPhoto = async (f: File): Promise<File> => {
+    if (f.size <= 6 * 1024 * 1024) return f;
+    try {
+      const bmp = await createImageBitmap(f);
+      const maxDim = 2048;
+      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return f;
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close();
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.94));
+      if (!blob) return f;
+      return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    } catch {
+      return f;
+    }
+  };
+
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f || !active) return;
     const mime = f.type || 'application/octet-stream';
-    void chat.sendMedia(active, f, { name: f.name, mime, kind: IMG.includes(mime) ? 'image' : 'file' }, draft);
+    if (IMG.includes(mime)) {
+      void optimizeCameraPhoto(f).then((opt) => {
+        void chat.sendMedia(active, opt, { name: opt.name, mime: opt.type || mime, kind: 'image' }, draft);
+      });
+    } else {
+      void chat.sendMedia(active, f, { name: f.name, mime, kind: 'file' }, draft);
+    }
     setDraft('');
+  };
+
+  const onNativeCameraFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f || !active) return;
+    void optimizeCameraPhoto(f).then((opt) => {
+      void chat.sendMedia(active, opt, { name: opt.name || `photo_${Date.now()}.jpg`, mime: opt.type || 'image/jpeg', kind: 'image' }, draft);
+    });
+    setDraft('');
+  };
+
+  const openCamera = () => {
+    const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isMobile && nativeCamRef.current) {
+      nativeCamRef.current.click();
+    } else {
+      setCameraModalOpen(true);
+    }
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -1677,6 +1724,7 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                 )}
 
                 <input ref={fileRef} type="file" className="hidden" onChange={onFile} />
+                <input ref={nativeCamRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onNativeCameraFile} />
                 <button type="button" title="Attach photo or file" disabled={!online || !convReady || chat.uploading} className="w-10 h-10 inline-flex items-center justify-center rounded-xl text-lg leading-none text-neutral-300 hover:text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer shrink-0 transition-colors" onClick={() => fileRef.current?.click()}>📎</button>
                 <button type="button" title="Create Poll" disabled={!online || !convReady} className="hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-xl text-lg leading-none text-neutral-300 hover:text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer shrink-0 transition-colors" onClick={() => setModal('poll')}>📊</button>
                 <button type="button" title="Create Checklist" disabled={!online || !convReady} className="hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-xl text-lg leading-none text-neutral-300 hover:text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer shrink-0 transition-colors" onClick={() => setModal('task')}>📋</button>
@@ -1699,10 +1747,10 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                 />
                 <button
                   type="button"
-                  title="Open live camera"
+                  title="Open camera (HD)"
                   disabled={!online || !convReady || chat.uploading}
                   className="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-neutral-800 text-base leading-none hover:bg-neutral-700 disabled:opacity-40 cursor-pointer text-neutral-200 hover:text-white shrink-0 transition-colors"
-                  onClick={() => setCameraModalOpen(true)}
+                  onClick={openCamera}
                 >
                   📷
                 </button>

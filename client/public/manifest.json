@@ -1,0 +1,18 @@
+{
+  "name": "Riot — Encrypted Chat",
+  "short_name": "Riot",
+  "description": "Zero-knowledge end-to-end encrypted messaging, voice, and video calls.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071310",
+  "theme_color": "#071310",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -76,8 +76,8 @@ export default function Auth({ onSession }: { onSession: (s: Session, note?: str
       <div className="w-full max-w-md relative z-10">
         {/* Header / Brand */}
         <div className="text-center mb-6 space-y-2">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-400/20 border border-emerald-500/30 shadow-xl shadow-emerald-950/60 mb-2 p-2">
-            <img src="/logo.svg" alt="Riot Logo" className="w-full h-full object-contain" />
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-[22px] shadow-2xl shadow-emerald-950/80 mb-2 overflow-hidden ring-1 ring-emerald-400/30">
+            <img src="/logo.svg" alt="Riot Logo" className="w-full h-full object-cover" />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white flex items-center justify-center gap-2">
             Riot
