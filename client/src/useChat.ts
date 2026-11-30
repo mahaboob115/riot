@@ -80,6 +80,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [callFacingMode, setCallFacingMode] = useState<'user' | 'environment'>('user');
   const webrtcRef = useRef<WebRTCManager | null>(null);
   const pendingOfferRef = useRef<{ peerId: string; sdp: string; callType: CallType } | null>(null);
   const earlyCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
@@ -1548,6 +1549,14 @@ export function useChat(session: Session, onAuthFail: () => void) {
     }
   }, [callSession]);
 
+  const switchCallCamera = useCallback(async () => {
+    const updated = await webrtcRef.current?.switchCamera();
+    if (updated) {
+      setLocalStream(updated);
+      setCallFacingMode(webrtcRef.current?.facingMode ?? 'user');
+    }
+  }, []);
+
   const toggleScreenShare = useCallback(async () => {
     if (!webrtcRef.current) return;
     if (isScreenSharing) {
@@ -1684,7 +1693,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
     setTtl, setVerified, acceptNewKey,
     // Calling
     callSession, localStream, remoteStream, startCall, acceptCall, rejectCall, endCall, toggleCallMute, toggleCallVideo,
-    isScreenSharing, toggleScreenShare,
+    isScreenSharing, toggleScreenShare, switchCallCamera, callFacingMode,
     // Reactions, Pin, Star, Delete, Edit
     reactToMsg, togglePin, toggleStar, deleteMsg, editMsg,
     // Stories

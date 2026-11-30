@@ -592,6 +592,8 @@ function VideoCallOverlay({
   onToggleVideo,
   isScreenSharing,
   onToggleScreenShare,
+  onSwitchCamera,
+  callFacingMode,
   senderName,
   peerOnline,
 }: {
@@ -603,18 +605,24 @@ function VideoCallOverlay({
   onToggleVideo: () => void;
   isScreenSharing: boolean;
   onToggleScreenShare: () => void;
+  onSwitchCamera: () => void;
+  callFacingMode: 'user' | 'environment';
   senderName: string;
   peerOnline: boolean;
 }) {
   const [speakerOn, setSpeakerOn] = useState(true);
   const [elapsed, setElapsed] = useState(0);
+  const [swapped, setSwapped] = useState(false);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const bigVideoRef = useRef<HTMLVideoElement | null>(null);
+  const pipVideoRef = useRef<HTMLVideoElement | null>(null);
   const callStatus = callSession?.status;
+  const isVideo = callSession?.type === 'video';
 
   useEffect(() => {
     if (callStatus !== 'connected') {
       setElapsed(0);
+      setSwapped(false);
       return;
     }
     const start = Date.now();
@@ -622,75 +630,109 @@ function VideoCallOverlay({
     return () => window.clearInterval(id);
   }, [callStatus]);
 
+  // Opposite person BIG by default, mine SMALL PiP (or swapped when user taps the PiP box)
+  const bigStream = swapped ? localStream : (remoteStream || localStream);
+  const bigIsLocal = swapped || !remoteStream;
+  const pipStream = swapped ? remoteStream : (remoteStream ? localStream : null);
+  const pipIsLocal = !swapped;
+
   useEffect(() => {
     const vol = speakerOn ? 1.0 : 0.35;
-    if (remoteAudioRef.current) remoteAudioRef.current.volume = vol;
-    if (remoteVideoRef.current) remoteVideoRef.current.volume = vol;
-  }, [speakerOn, remoteStream]);
+    if (remoteAudioRef.current) {
+      if (remoteStream && remoteAudioRef.current.srcObject !== remoteStream) {
+        remoteAudioRef.current.srcObject = remoteStream;
+      }
+      remoteAudioRef.current.volume = vol;
+      if (remoteStream) void remoteAudioRef.current.play().catch(() => undefined);
+    }
+    if (bigVideoRef.current) {
+      if (bigStream && bigVideoRef.current.srcObject !== bigStream) {
+        bigVideoRef.current.srcObject = bigStream;
+      }
+      bigVideoRef.current.muted = bigIsLocal;
+      bigVideoRef.current.volume = vol;
+      if (bigStream) void bigVideoRef.current.play().catch(() => undefined);
+    }
+    if (pipVideoRef.current) {
+      if (pipStream && pipVideoRef.current.srcObject !== pipStream) {
+        pipVideoRef.current.srcObject = pipStream;
+      }
+      pipVideoRef.current.muted = pipIsLocal;
+      pipVideoRef.current.volume = vol;
+      if (pipStream) void pipVideoRef.current.play().catch(() => undefined);
+    }
+  }, [speakerOn, remoteStream, localStream, bigStream, pipStream, bigIsLocal, pipIsLocal, isVideo]);
 
   if (!callSession || callSession.status === 'incoming_ringing') return null;
 
-  const isVideo = callSession.type === 'video';
-
   const callTimer = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
   const outgoingLabel = peerOnline ? 'Ringing…' : 'Calling…';
+  const mirrorLocal = !isScreenSharing && callFacingMode === 'user';
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] bg-black/95 flex flex-col justify-between p-4 sm:p-6 pt-[max(1.25rem,env(safe-area-inset-top,1.25rem))] pb-[max(1.75rem,env(safe-area-inset-bottom,1.75rem))]">
-      <div className="flex justify-between items-center text-white z-10 shrink-0">
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-black flex flex-col justify-between overflow-hidden">
+      {/* Full-Screen Video Background (Opposite person BIG, or local preview while ringing) */}
+      {isVideo && (
+        <div className="absolute inset-0 bg-neutral-950">
+          {bigStream ? (
+            <video
+              ref={bigVideoRef}
+              autoPlay
+              playsInline
+              muted={bigIsLocal}
+              className={`w-full h-full object-cover ${bigIsLocal && mirrorLocal ? '-scale-x-100' : ''}`}
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center text-neutral-400">
+              <Avatar name={senderName} />
+              <p className="mt-3 text-sm">{callSession.status === 'outgoing_ringing' ? outgoingLabel : 'Connecting video…'}</p>
+            </div>
+          )}
+          {/* Subtle top & bottom gradient scrims so header and buttons are always readable over video */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/75 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/85 to-transparent" />
+        </div>
+      )}
+
+      {/* Small Floating PiP Window (My camera SMALL — tap to swap big/small) */}
+      {isVideo && pipStream && (
+        <button
+          type="button"
+          onClick={() => setSwapped((s) => !s)}
+          title="Tap to swap camera views"
+          className="absolute top-[max(4.5rem,calc(env(safe-area-inset-top,1rem)+3.75rem))] right-3.5 w-28 h-40 sm:w-36 sm:h-48 rounded-2xl overflow-hidden shadow-2xl border-2 border-white/30 bg-neutral-900 z-20 cursor-pointer active:scale-95 transition-transform"
+        >
+          <video
+            ref={pipVideoRef}
+            autoPlay
+            playsInline
+            muted={pipIsLocal}
+            className={`w-full h-full object-cover ${pipIsLocal && mirrorLocal ? '-scale-x-100' : ''}`}
+          />
+          <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-black/60 text-[9px] text-white/90 font-medium">
+            {pipIsLocal ? 'You' : senderName}
+          </span>
+        </button>
+      )}
+
+      {/* Top Header */}
+      <div className="relative z-10 flex justify-between items-center text-white px-4 sm:px-6 pt-[max(1.25rem,env(safe-area-inset-top,1.25rem))] shrink-0">
         <div>
-          <h2 className="text-lg font-semibold">{senderName}</h2>
-          <p className="text-sm text-emerald-400 font-medium">
+          <h2 className="text-lg font-semibold drop-shadow">{senderName}</h2>
+          <p className="text-sm text-emerald-400 font-medium drop-shadow">
             {callSession.status === 'outgoing_ringing'
               ? outgoingLabel
               : `${isVideo ? 'Video Call' : 'Voice Call'} • ${callTimer}`}
           </p>
         </div>
-        <span className="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium">
+        <span className="text-[11px] px-2.5 py-1 rounded-full bg-black/50 border border-emerald-500/40 text-emerald-300 font-medium backdrop-blur-sm">
           🔒 E2EE
         </span>
       </div>
 
-      <div className="flex-1 min-h-0 flex items-center justify-center relative my-4">
-        {isVideo ? (
-          <div className="w-full h-full relative rounded-2xl overflow-hidden bg-neutral-950 flex items-center justify-center">
-            <video
-              ref={(el) => {
-                remoteVideoRef.current = el;
-                if (el && remoteStream && el.srcObject !== remoteStream) {
-                  el.srcObject = remoteStream;
-                  el.volume = speakerOn ? 1.0 : 0.35;
-                  el.play().catch(() => undefined);
-                }
-              }}
-              autoPlay
-              playsInline
-              className={`w-full h-full object-cover ${remoteStream ? '' : 'hidden'}`}
-            />
-            {!remoteStream && (
-              <div className="text-center text-neutral-400">
-                <Avatar name={senderName} />
-                <p className="mt-2 text-sm">{callSession.status === 'outgoing_ringing' ? outgoingLabel : 'Connecting video…'}</p>
-              </div>
-            )}
-            {localStream && (
-              <div className="absolute top-4 right-4 w-24 h-36 sm:w-32 sm:h-44 rounded-xl overflow-hidden shadow-2xl border border-neutral-700 bg-neutral-900">
-                <video
-                  ref={(el) => {
-                    if (el && el.srcObject !== localStream) {
-                      el.srcObject = localStream;
-                      el.play().catch(() => undefined);
-                    }
-                  }}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={`w-full h-full object-cover ${isScreenSharing ? '' : '-scale-x-100'}`}
-                />
-              </div>
-            )}
-          </div>
-        ) : (
+      {/* Voice Call Center Avatar */}
+      {!isVideo && (
+        <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-4">
           <div className="text-center space-y-4">
             <div className="w-28 h-28 rounded-full bg-neutral-800 text-3xl uppercase grid place-items-center mx-auto text-emerald-400 font-bold border-4 border-emerald-500/40 animate-pulse shadow-2xl shadow-emerald-950/60">
               {senderName.replace('@', '').charAt(0) || '📞'}
@@ -699,23 +741,13 @@ function VideoCallOverlay({
             <p className="text-sm text-neutral-400">
               {callSession.status === 'outgoing_ringing' ? outgoingLabel : `Connected • ${callTimer}`}
             </p>
-            <audio
-              ref={(el) => {
-                remoteAudioRef.current = el;
-                if (el && remoteStream && el.srcObject !== remoteStream) {
-                  el.srcObject = remoteStream;
-                  el.volume = speakerOn ? 1.0 : 0.35;
-                  el.play().catch(() => undefined);
-                }
-              }}
-              autoPlay
-            />
+            <audio ref={remoteAudioRef} autoPlay />
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* In-Call Controls */}
-      <div className="flex justify-center items-start gap-4 sm:gap-6 z-10 shrink-0">
+      <div className="relative z-10 flex justify-center items-start gap-3.5 sm:gap-6 px-4 pb-[max(1.75rem,env(safe-area-inset-bottom,1.75rem))] shrink-0">
         {/* Mute */}
         <button
           type="button"
@@ -723,15 +755,15 @@ function VideoCallOverlay({
           className="flex flex-col items-center gap-1.5 cursor-pointer group"
         >
           <span
-            className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+            className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg backdrop-blur-md ${
               callSession.isMuted
                 ? 'bg-red-600 text-white ring-2 ring-red-400/60'
-                : 'bg-neutral-800 text-neutral-100 group-hover:bg-neutral-700'
+                : 'bg-neutral-800/85 text-neutral-100 group-hover:bg-neutral-700'
             }`}
           >
             {callSession.isMuted ? '🔇' : '🎙️'}
           </span>
-          <span className="text-[11px] text-neutral-300 font-medium">
+          <span className="text-[11px] text-neutral-200 font-medium drop-shadow">
             {callSession.isMuted ? 'Unmute' : 'Mute'}
           </span>
         </button>
@@ -743,15 +775,15 @@ function VideoCallOverlay({
           className="flex flex-col items-center gap-1.5 cursor-pointer group"
         >
           <span
-            className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+            className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg backdrop-blur-md ${
               speakerOn
                 ? 'bg-emerald-600 text-white ring-2 ring-emerald-400/60'
-                : 'bg-neutral-800 text-neutral-300 group-hover:bg-neutral-700'
+                : 'bg-neutral-800/85 text-neutral-300 group-hover:bg-neutral-700'
             }`}
           >
             {speakerOn ? '🔊' : '🔈'}
           </span>
-          <span className="text-[11px] text-neutral-300 font-medium">
+          <span className="text-[11px] text-neutral-200 font-medium drop-shadow">
             {speakerOn ? 'Speaker' : 'Earpiece'}
           </span>
         </button>
@@ -765,17 +797,28 @@ function VideoCallOverlay({
               className="flex flex-col items-center gap-1.5 cursor-pointer group"
             >
               <span
-                className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+                className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg backdrop-blur-md ${
                   !callSession.isVideoEnabled
                     ? 'bg-red-600 text-white ring-2 ring-red-400/60'
-                    : 'bg-neutral-800 text-neutral-100 group-hover:bg-neutral-700'
+                    : 'bg-neutral-800/85 text-neutral-100 group-hover:bg-neutral-700'
                 }`}
               >
                 {callSession.isVideoEnabled ? '📹' : '🚫'}
               </span>
-              <span className="text-[11px] text-neutral-300 font-medium">
+              <span className="text-[11px] text-neutral-200 font-medium drop-shadow">
                 {callSession.isVideoEnabled ? 'Camera' : 'Cam Off'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSwitchCamera}
+              className="flex flex-col items-center gap-1.5 cursor-pointer group"
+            >
+              <span className="w-13 h-13 sm:w-14 sm:h-14 rounded-full inline-flex items-center justify-center text-xl bg-neutral-800/85 text-neutral-100 group-hover:bg-neutral-700 transition-all shadow-lg backdrop-blur-md">
+                🔄
+              </span>
+              <span className="text-[11px] text-neutral-200 font-medium drop-shadow">Flip</span>
             </button>
 
             <button
@@ -784,15 +827,15 @@ function VideoCallOverlay({
               className="hidden sm:flex flex-col items-center gap-1.5 cursor-pointer group"
             >
               <span
-                className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+                className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg backdrop-blur-md ${
                   isScreenSharing
                     ? 'bg-emerald-600 text-white ring-2 ring-emerald-400/60'
-                    : 'bg-neutral-800 text-neutral-100 group-hover:bg-neutral-700'
+                    : 'bg-neutral-800/85 text-neutral-100 group-hover:bg-neutral-700'
                 }`}
               >
                 {isScreenSharing ? '🖥️' : '💻'}
               </span>
-              <span className="text-[11px] text-neutral-300 font-medium">
+              <span className="text-[11px] text-neutral-200 font-medium drop-shadow">
                 {isScreenSharing ? 'Sharing' : 'Share'}
               </span>
             </button>
@@ -805,10 +848,10 @@ function VideoCallOverlay({
           onClick={onEnd}
           className="flex flex-col items-center gap-1.5 cursor-pointer group"
         >
-          <span className="w-14 h-14 rounded-full inline-flex items-center justify-center text-xl bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-950/60 transition-all active:scale-95">
+          <span className="w-13 h-13 sm:w-14 sm:h-14 rounded-full inline-flex items-center justify-center text-xl bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-950/60 transition-all active:scale-95">
             📞
           </span>
-          <span className="text-[11px] text-red-300 font-medium">End</span>
+          <span className="text-[11px] text-red-300 font-medium drop-shadow">End</span>
         </button>
       </div>
     </div>
@@ -1328,6 +1371,8 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
         onToggleVideo={chat.toggleCallVideo}
         isScreenSharing={chat.isScreenSharing}
         onToggleScreenShare={chat.toggleScreenShare}
+        onSwitchCamera={chat.switchCallCamera}
+        callFacingMode={chat.callFacingMode}
         senderName={callSession ? senderName(callSession.peerId) : ''}
         peerOnline={callPeerOnline}
       />

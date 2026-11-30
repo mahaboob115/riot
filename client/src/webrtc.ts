@@ -13,6 +13,7 @@ export class WebRTCManager {
   pc: RTCPeerConnection | null = null;
   localStream: MediaStream | null = null;
   remoteStream: MediaStream | null = null;
+  facingMode: 'user' | 'environment' = 'user';
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private canSendIce = false;
   private queuedLocalCandidates: RTCIceCandidateInit[] = [];
@@ -107,15 +108,20 @@ export class WebRTCManager {
     };
 
     pc.ontrack = (event) => {
+      if (!this.remoteStream) {
+        this.remoteStream = new MediaStream();
+      }
       if (event.streams && event.streams[0]) {
-        this.remoteStream = event.streams[0];
-      } else {
-        if (!this.remoteStream) {
-          this.remoteStream = new MediaStream();
+        for (const t of event.streams[0].getTracks()) {
+          if (!this.remoteStream.getTracks().some((x) => x.id === t.id)) {
+            this.remoteStream.addTrack(t);
+          }
         }
+      } else if (!this.remoteStream.getTracks().some((x) => x.id === event.track.id)) {
         this.remoteStream.addTrack(event.track);
       }
-      this.onRemoteStream(this.remoteStream);
+      // Always emit a fresh MediaStream wrapper so React re-renders when the video track arrives after audio
+      this.onRemoteStream(new MediaStream(this.remoteStream.getTracks()));
     };
 
     pc.onconnectionstatechange = () => {
@@ -175,6 +181,35 @@ export class WebRTCManager {
   }
 
   screenStream: MediaStream | null = null;
+
+  async switchCamera(): Promise<MediaStream | null> {
+    const nextMode: 'user' | 'environment' = this.facingMode === 'user' ? 'environment' : 'user';
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: nextMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      const newTrack = newStream.getVideoTracks()[0];
+      if (!newTrack) return null;
+      this.facingMode = nextMode;
+      if (this.pc) {
+        const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+        if (sender) await sender.replaceTrack(newTrack);
+      }
+      if (this.localStream) {
+        for (const old of this.localStream.getVideoTracks()) {
+          old.stop();
+          this.localStream.removeTrack(old);
+        }
+        this.localStream.addTrack(newTrack);
+        return new MediaStream(this.localStream.getTracks());
+      }
+      this.localStream = newStream;
+      return newStream;
+    } catch {
+      return null;
+    }
+  }
 
   async startScreenShare(): Promise<MediaStream | null> {
     if (!navigator.mediaDevices?.getDisplayMedia) return null;
