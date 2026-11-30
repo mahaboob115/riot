@@ -815,6 +815,7 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [deleteTargetMsg, setDeleteTargetMsg] = useState<Msg | null>(null);
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'chats' | 'groups' | 'stories'>('chats');
 
   const bottom = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1139,30 +1140,44 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
         </div>
       )}
 
-      {/* Left Sidebar */}
+      {/* Left Sidebar / Mobile App Home */}
       <aside className={`w-full md:w-80 h-full overflow-hidden shrink-0 border-r border-neutral-800 flex-col bg-neutral-950 ${active ? 'hidden md:flex' : 'flex'}`}>
-        <div className="p-3 pt-[max(0.75rem,env(safe-area-inset-top,0.75rem))] border-b border-neutral-800 flex items-center gap-3 shrink-0">
-          <Avatar name={myName} />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium truncate text-neutral-200">{myName}</p>
-            <p className={`text-xs ${online ? 'text-emerald-400' : 'text-amber-400'}`}>{online ? '● connected' : '○ connecting…'}</p>
+        {/* Top App Bar */}
+        <div className="px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top,0.75rem))] border-b border-neutral-800/80 flex items-center gap-3 shrink-0 bg-neutral-950/95 backdrop-blur-md">
+          {/* Mobile Brand Logo */}
+          <img src="/logo.svg" alt="Riot" className="w-8 h-8 rounded-lg md:hidden shrink-0 shadow-md" />
+          <div className="hidden md:block">
+            <Avatar name={myName} />
           </div>
-          <button title="New group" className="w-9 h-9 inline-flex items-center justify-center rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white leading-none cursor-pointer transition-colors" onClick={() => setModal('group')}>👥</button>
-          <button title="Settings & Backup" className="w-9 h-9 inline-flex items-center justify-center rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white leading-none cursor-pointer transition-colors" onClick={() => { setNameDraft(chat.displayName); setModal('settings'); }}>⚙</button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="font-bold text-lg md:text-base md:font-medium truncate text-white md:text-neutral-200 tracking-tight">
+                <span className="md:hidden">Riot</span>
+                <span className="hidden md:inline">{myName}</span>
+              </p>
+              <span className={`md:hidden inline-block w-2 h-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} title={online ? 'Connected' : 'Connecting…'} />
+            </div>
+            <p className="hidden md:block text-xs">
+              <span className={online ? 'text-emerald-400' : 'text-amber-400'}>{online ? '● connected' : '○ connecting…'}</span>
+            </p>
+            <p className="md:hidden text-[11px] text-neutral-400 truncate">{myName}</p>
+          </div>
+          <button title="New group" className="w-9 h-9 inline-flex items-center justify-center rounded-xl hover:bg-neutral-800 text-neutral-300 hover:text-white leading-none cursor-pointer transition-colors" onClick={() => setModal('group')}>👥</button>
+          <button title="Settings & Backup" className="w-9 h-9 inline-flex items-center justify-center rounded-xl hover:bg-neutral-800 text-neutral-300 hover:text-white leading-none cursor-pointer transition-colors" onClick={() => { setNameDraft(chat.displayName); setModal('settings'); }}>⚙</button>
         </div>
 
-        {/* Stories Tray */}
-        <div className="p-3 border-b border-neutral-800 bg-neutral-900/40">
-          <div className="flex items-center gap-2 mb-1.5 justify-between">
+        {/* Desktop Stories Tray (always shown on desktop; on mobile shown inside Stories tab) */}
+        <div className={`${mobileTab === 'stories' ? 'block' : 'hidden md:block'} p-3 border-b border-neutral-800 bg-neutral-900/40 shrink-0`}>
+          <div className="flex items-center gap-2 mb-2 justify-between">
             <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">Stories (24h)</span>
             <button
               onClick={() => setModal('story_create')}
-              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-medium"
+              className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer"
             >
-              + Add
+              + Add Story
             </button>
           </div>
-          <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none items-center">
+          <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-none items-center">
             {/* My Story */}
             <div
               className="flex flex-col items-center shrink-0 cursor-pointer"
@@ -1177,10 +1192,10 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                 }
               }}
             >
-              <div className={`h-11 w-11 rounded-full grid place-items-center text-xs uppercase ${stories[session.user.id]?.length ? 'ring-2 ring-emerald-500 bg-neutral-800' : 'border border-dashed border-neutral-700 bg-neutral-900 text-neutral-400'}`}>
+              <div className={`h-12 w-12 md:h-11 md:w-11 rounded-full grid place-items-center text-sm uppercase ${stories[session.user.id]?.length ? 'ring-2 ring-emerald-500 bg-neutral-800 text-white font-bold' : 'border-2 border-dashed border-neutral-700 bg-neutral-900 text-emerald-400 font-bold'}`}>
                 {stories[session.user.id]?.length ? myName.charAt(0) : '+'}
               </div>
-              <span className="text-[10px] text-neutral-400 mt-1 truncate max-w-[48px]">My Story</span>
+              <span className="text-[11px] md:text-[10px] text-neutral-300 mt-1 truncate max-w-[56px]">My Story</span>
             </div>
 
             {/* Contacts Stories */}
@@ -1194,40 +1209,91 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                   setModal('story_view');
                 }}
               >
-                <div className="h-11 w-11 rounded-full grid place-items-center text-xs uppercase ring-2 ring-emerald-500 bg-neutral-800 text-neutral-200">
+                <div className="h-12 w-12 md:h-11 md:w-11 rounded-full grid place-items-center text-sm uppercase ring-2 ring-emerald-500 bg-neutral-800 text-neutral-100 font-semibold">
                   {senderName(authId).charAt(0)}
                 </div>
-                <span className="text-[10px] text-neutral-400 mt-1 truncate max-w-[48px]">{senderName(authId)}</span>
+                <span className="text-[11px] md:text-[10px] text-neutral-300 mt-1 truncate max-w-[56px]">{senderName(authId)}</span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Search */}
-        <form className="p-3 space-y-1" onSubmit={(e) => { e.preventDefault(); if (search.trim()) { void chat.startChat(search); setSearch(''); } }}>
-          <input className="w-full rounded-md bg-neutral-900 border border-neutral-800 px-3 py-1.5 text-sm outline-none focus:border-emerald-500 text-neutral-200 placeholder-neutral-500" placeholder="Exact username → Enter" value={search} onChange={(e) => setSearch(e.target.value)} />
-          {error && <p className="text-xs text-red-400">{error}</p>}
+        {/* Mobile Stories Full View (only when Stories tab active on mobile) */}
+        {mobileTab === 'stories' && (
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 md:hidden">
+            <button
+              type="button"
+              onClick={() => setModal('story_create')}
+              className="w-full py-3 px-4 rounded-2xl bg-emerald-600/15 border border-emerald-500/40 text-emerald-300 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>➕</span>
+              <span>Post a 24h Encrypted Story</span>
+            </button>
+            <p className="text-xs text-neutral-500 text-center pt-2">
+              Tap any story circle above to view. Stories vanish automatically after 24 hours.
+            </p>
+          </div>
+        )}
+
+        {/* Search & New Chat */}
+        <form
+          className={`${mobileTab === 'stories' ? 'hidden md:block' : 'block'} px-3 py-2.5 shrink-0 space-y-1`}
+          onSubmit={(e) => { e.preventDefault(); if (search.trim()) { void chat.startChat(search); setSearch(''); } }}
+        >
+          <div className="flex gap-2">
+            <input
+              className="flex-1 rounded-full bg-neutral-900 border border-neutral-800 px-4 py-2 text-sm outline-none focus:border-emerald-500 text-neutral-100 placeholder-neutral-500"
+              placeholder="Search exact username…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search.trim() && (
+              <button
+                type="submit"
+                className="px-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shrink-0"
+              >
+                Chat
+              </button>
+            )}
+          </div>
+          {error && <p className="text-xs text-red-400 px-2">{error}</p>}
         </form>
 
-        {/* Chats List */}
-        <ul className="flex-1 overflow-y-auto">
-          {convs.map((x) => (
+        {/* Mobile Groups Action Button */}
+        {mobileTab === 'groups' && (
+          <div className="px-3 pb-2 md:hidden shrink-0">
+            <button
+              type="button"
+              onClick={() => setModal('group')}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer"
+            >
+              <span>👥</span>
+              <span>Create New Group</span>
+            </button>
+          </div>
+        )}
+
+        {/* Chats / Groups List */}
+        <ul className={`${mobileTab === 'stories' ? 'hidden md:block' : 'block'} flex-1 min-h-0 overflow-y-auto`}>
+          {convs
+            .filter((x) => (mobileTab === 'groups' ? x.group : true))
+            .map((x) => (
             <li key={x.id}>
-              <button onClick={() => chat.select(x.id)} className={`w-full text-left px-3 py-2.5 hover:bg-neutral-900/60 flex gap-3 items-center border-b border-neutral-900/40 ${x.id === active ? 'bg-neutral-900' : ''}`}>
+              <button onClick={() => chat.select(x.id)} className={`w-full text-left px-4 py-3 hover:bg-neutral-900/70 active:bg-neutral-900 flex gap-3 items-center border-b border-neutral-900/60 transition-colors ${x.id === active ? 'bg-neutral-900' : ''}`}>
                 <Avatar name={x.name} group={x.group} online={!x.group && presence[x.id]} />
                 <span className="min-w-0 flex-1">
-                  <span className="flex justify-between items-center">
-                    <span className={`truncate text-sm ${unread[x.id] ? 'font-semibold text-white' : 'text-neutral-200'}`}>{x.name}</span>
-                    <span className="text-xs flex items-center gap-1">
+                  <span className="flex justify-between items-center gap-2">
+                    <span className={`truncate text-[15px] md:text-sm ${unread[x.id] ? 'font-bold text-white' : 'font-medium text-neutral-100'}`}>{x.name}</span>
+                    <span className="text-xs flex items-center gap-1 shrink-0">
                       {x.contact?.keyChanged ? '⚠️' : x.contact?.verified ? '✅' : ''}
                       {!x.group && blocked.has(x.id) ? '🚫' : ''}
-                      {unread[x.id] ? <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] text-white font-bold">{unread[x.id]}</span> : null}
+                      {unread[x.id] ? <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] text-black font-bold">{unread[x.id]}</span> : null}
                     </span>
                   </span>
-                  <span className="block text-xs text-neutral-500 truncate mt-0.5">
+                  <span className="block text-xs text-neutral-400 truncate mt-0.5">
                     {typing[x.id] ? <span className="text-emerald-400 font-medium">typing…</span> : (() => {
                       const l = last(x.id);
-                      if (!l) return 'No messages';
+                      if (!l) return x.group ? 'Group chat' : 'No messages yet';
                       if (l.poll) return '📊 Poll: ' + l.poll.question;
                       if (l.task) return '📋 Task: ' + l.task.title;
                       if (l.media) return l.media.kind === 'audio' ? '🎤 Voice message' : l.media.kind === 'image' ? '🖼 Photo' : '📎 File';
@@ -1238,7 +1304,56 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
               </button>
             </li>
           ))}
+          {convs.filter((x) => (mobileTab === 'groups' ? x.group : true)).length === 0 && (
+            <li className="p-8 text-center text-xs text-neutral-500">
+              {mobileTab === 'groups'
+                ? 'No groups yet. Tap "Create New Group" above!'
+                : 'No chats yet. Search an exact username above to start chatting.'}
+            </li>
+          )}
         </ul>
+
+        {/* Native Mobile Bottom Navigation Bar */}
+        <nav className="md:hidden shrink-0 border-t border-neutral-800 bg-neutral-950/95 backdrop-blur-md grid grid-cols-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0.5rem))]">
+          <button
+            type="button"
+            onClick={() => setMobileTab('chats')}
+            className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
+              mobileTab === 'chats' ? 'text-emerald-400' : 'text-neutral-400'
+            }`}
+          >
+            <span className="text-lg leading-none">💬</span>
+            <span>Chats</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('groups')}
+            className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
+              mobileTab === 'groups' ? 'text-emerald-400' : 'text-neutral-400'
+            }`}
+          >
+            <span className="text-lg leading-none">👥</span>
+            <span>Groups</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('stories')}
+            className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
+              mobileTab === 'stories' ? 'text-emerald-400' : 'text-neutral-400'
+            }`}
+          >
+            <span className="text-lg leading-none">⭕</span>
+            <span>Stories</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setNameDraft(chat.displayName); setModal('settings'); }}
+            className="flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-medium text-neutral-400 hover:text-white cursor-pointer transition-colors"
+          >
+            <span className="text-lg leading-none">⚙️</span>
+            <span>Settings</span>
+          </button>
+        </nav>
       </aside>
 
       {/* Main Conversation Window */}

@@ -155,7 +155,17 @@ export function useChat(session: Session, onAuthFail: () => void) {
       groupsRef.current = rest;
       setGroups(rest);
       void deleteGroup(user, id);
-      setMessages((p) => p.filter((m) => m.peerId !== id));
+      void deleteSyncItems([id]).catch(() => undefined);
+      setMessages((p) => {
+        const removedIds = p.filter((m) => m.peerId === id).map((m) => m.id);
+        if (removedIds.length) void deleteSyncItems(removedIds).catch(() => undefined);
+        return p.filter((m) => m.peerId !== id);
+      });
+      setUnread((u) => {
+        if (!u[id]) return u;
+        const { [id]: _, ...next } = u;
+        return next;
+      });
       if (activeRef.current === id) {
         activeRef.current = null;
         setActive(null);
@@ -1507,7 +1517,9 @@ export function useChat(session: Session, onAuthFail: () => void) {
   const leaveGroup = async (gid: string) => {
     const g = groupsRef.current[gid];
     if (!g) return;
-    await Promise.all(g.members.filter((x) => x !== user.id).map((id) => sendControl(id, { kind: 'gleave', gid, text: '', ts: Date.now(), ttl: 0 }, false)));
+    await Promise.allSettled(
+      g.members.filter((x) => x !== user.id).map((id) => sendControl(id, { kind: 'gleave', gid, text: '', ts: Date.now(), ttl: 0 }, false)),
+    );
     dropGroup(gid);
   };
 
