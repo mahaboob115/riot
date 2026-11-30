@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CallSession, CallSignal, CallType, Contact, Group, MediaRef, Msg, PollData, Session, Settings, Story, TaskData, User } from './types';
-import { decryptFile, decryptPayload, deriveSessionKey, encodePayload, encryptFile, encryptPayload, MAX_MEDIA_BYTES, parsePayload, type Payload } from './crypto';
+import { decryptFile, decryptPayload, deriveSessionKey, encodePayload, encryptFile, encryptPayload, MAX_MEDIA_BYTES, parsePayload, toB64, type Payload } from './crypto';
 import { initSession, ratchetDecrypt, ratchetEncrypt, type RatchetState } from './ratchet';
 import {
   decryptItem, deleteGroup, deleteMedia, deleteMessages, deleteRatchet, deleteStory, encryptItem, exportBackup, getVault, hasMedia, importBackup, loadContacts, loadGroups,
@@ -618,11 +618,11 @@ export function useChat(session: Session, onAuthFail: () => void) {
           setInAppNotif({ id: m.id ?? String(Date.now()), convId: conv, sender: label, body: preview });
         }
         if (settingsRef.current.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || activeRef.current !== conv)) {
-          const notifTitle = `Riot • ${label}`;
+          const notifTitle = label;
           const notifOpts: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
             body: preview,
             icon: '/icon-192.png',
-            badge: '/icon-192.png',
+            badge: '/badge-96.png',
             tag: `riot-${conv}`,
             renotify: true,
             silent: false,
@@ -1067,6 +1067,30 @@ export function useChat(session: Session, onAuthFail: () => void) {
     [refreshPeer, open],
   );
 
+  const encryptPreview = useCallback(
+    async (c: Contact, text: string, media?: MediaRef, poll?: PollData, task?: TaskData): Promise<{ pCt?: string; pIv?: string }> => {
+      try {
+        const preview = text.trim()
+          ? text.trim().slice(0, 140)
+          : media
+            ? media.kind === 'audio' ? '🎤 Voice message' : media.kind === 'image' ? '📷 Photo' : `📎 ${media.name}`
+            : poll
+              ? `📊 Poll: ${poll.question}`
+              : task
+                ? `📋 Checklist: ${task.title}`
+                : '';
+        if (!preview) return {};
+        const key = await sessionKey(c);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(preview));
+        return { pCt: toB64(ct), pIv: toB64(iv) };
+      } catch {
+        return {};
+      }
+    },
+    [sessionKey],
+  );
+
   const sendGroup = useCallback(
     async (g: Group, text: string, media?: MediaRef, poll?: PollData, task?: TaskData) => {
       const ws = wsRef.current;
@@ -1080,7 +1104,8 @@ export function useChat(session: Session, onAuthFail: () => void) {
         if (!c || c.keyChanged) continue;
         const tid = crypto.randomUUID();
         const { ct, iv } = await encryptFor(c, { kind: 'msg', gid: g.id, mid, text, ts, ttl: g.ttl, media, poll, task });
-        ws.send(JSON.stringify({ t: 'send', id: tid, to: peerId, ct, iv }));
+        const { pCt, pIv } = await encryptPreview(c, `${g.name}: ${text || (media ? 'Media' : 'Message')}`, media, poll, task);
+        ws.send(JSON.stringify({ t: 'send', id: tid, to: peerId, ct, iv, pCt, pIv }));
         tidToMid.current.set(tid, mid);
         pending.add(tid);
       }
@@ -1157,10 +1182,11 @@ export function useChat(session: Session, onAuthFail: () => void) {
       const id = crypto.randomUUID();
       const ts = Date.now();
       const { ct, iv } = await encryptFor(c, { text, ts, ttl: c.ttl, media, poll, task });
-      ws.send(JSON.stringify({ t: 'send', id, to: convId, ct, iv }));
+      const { pCt, pIv } = await encryptPreview(c, text, media, poll, task);
+      ws.send(JSON.stringify({ t: 'send', id, to: convId, ct, iv, pCt, pIv }));
       setMessages((p) => [...p, { id, peerId: convId, mine: true, text, ts, state: 'sending', expiresAt: c.ttl ? ts + c.ttl * 1000 : undefined, media, poll, task }]);
     },
-    [encryptFor, sendGroup],
+    [encryptFor, encryptPreview, sendGroup],
   );
 
   const sendMedia = useCallback(

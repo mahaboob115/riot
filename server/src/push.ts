@@ -61,8 +61,8 @@ export function registerPushRoutes(app: FastifyInstance): void {
     if (!uid) return;
     setTimeout(() => {
       void sendPushToUser(uid, {
-        title: 'Riot • Test Notification',
-        body: 'Background notifications & sound are working! 🔔',
+        title: 'Test Message',
+        body: 'Notifications & sound are working! 🔔',
         tag: `riot-test-${Date.now()}`,
       });
     }, 4000);
@@ -72,7 +72,7 @@ export function registerPushRoutes(app: FastifyInstance): void {
 
 export async function sendPushToUser(
   userId: string,
-  payload: { title: string; body: string; tag?: string },
+  payload: { title: string; body: string; tag?: string; senderPub?: string; pCt?: string; pIv?: string },
 ): Promise<void> {
   if (!vapidPublicKey) return;
   try {

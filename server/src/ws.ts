@@ -12,7 +12,15 @@ const uuid = z.string().uuid();
 
 const frame = z.discriminatedUnion('t', [
   z.object({ t: z.literal('auth'), token: z.string().max(128) }),
-  z.object({ t: z.literal('send'), id: uuid, to: uuid, ct: b64, iv: z.string().min(12).max(64) }),
+  z.object({
+    t: z.literal('send'),
+    id: uuid,
+    to: uuid,
+    ct: b64,
+    iv: z.string().min(12).max(64),
+    pCt: z.string().max(1024).optional(),
+    pIv: z.string().min(12).max(64).optional(),
+  }),
   z.object({ t: z.literal('ack'), id: uuid, from: uuid }),
   // Ephemeral (typing, call signaling): relayed only if the recipient is online, never stored.
   z.object({ t: z.literal('eph'), to: uuid, ct: b64, iv: z.string().min(12).max(64) }),
@@ -151,13 +159,16 @@ export function registerWs(app: FastifyInstance): void {
         push(m.to, { t: 'msg', id: m.id, ...entry });
         // Always send Web Push so minimized/locked mobile devices alert immediately (Service Worker suppresses if actively focused)
         void pool
-          .query('SELECT display_name, username FROM users WHERE id=$1', [uid])
+          .query('SELECT display_name, username, public_key FROM users WHERE id=$1', [uid])
           .then(({ rows }) => {
             const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
             return sendPushToUser(m.to, {
-              title: `Riot • ${senderLabel}`,
+              title: senderLabel,
               body: 'New message',
               tag: `riot-msg-${uid}`,
+              senderPub: rows[0]?.public_key as string | undefined,
+              pCt: m.pCt,
+              pIv: m.pIv,
             });
           })
           .catch(() => undefined);

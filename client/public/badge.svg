@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" shape-rendering="geometricPrecision">
+  <!-- Transparent background, pure white Riot Shield + R silhouette for Android monochrome status-bar badge -->
+  <path
+    d="M48 8 L80 18 C82.5 18.8 84 21 84 23.6 V48 C84 67.5 70 81.5 50 88.5 C48.7 89 47.3 89 46 88.5 C26 81.5 12 67.5 12 48 V23.6 C12 21 13.5 18.8 16 18 Z"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="7.5"
+    stroke-linejoin="round"
+  />
+  <!-- Bold White R Monogram -->
+  <path d="M31 28 H40 V68 H31 Z" fill="#ffffff" />
+  <path d="M38 28 H54 C63 28 69 33.5 69 41.5 C69 49.5 63 55 54 55 H38 V46.5 H52.5 C57 46.5 60 44.5 60 41.5 C60 38.5 57 36.5 52.5 36.5 H38 Z" fill="#ffffff" />
+  <path d="M49 52 H59.5 L70 68 H59 Z" fill="#ffffff" />
+</svg>
