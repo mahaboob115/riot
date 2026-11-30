@@ -2,7 +2,7 @@ import type { Session, User } from './types';
 import { decryptKeyBundle, deriveVaultKey, encryptKeyBundle, generateIdentity } from './crypto';
 import { getVault, loadIdentity, saveIdentity, setVault } from './keystore';
 
-let token: string | null = sessionStorage.getItem('token');
+let token: string | null = localStorage.getItem('riot_token') ?? sessionStorage.getItem('token');
 
 export const getApiBase = () => {
   if (typeof window !== 'undefined' && (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
@@ -29,8 +29,18 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 function persist(user: User, t: string) {
   token = t;
+  localStorage.setItem('riot_token', t);
+  localStorage.setItem('riot_user', JSON.stringify(user));
   sessionStorage.setItem('token', t);
   sessionStorage.setItem('user', JSON.stringify(user));
+}
+
+function clearAuthStorage() {
+  token = null;
+  localStorage.removeItem('riot_token');
+  localStorage.removeItem('riot_user');
+  sessionStorage.removeItem('token');
+  sessionStorage.removeItem('user');
 }
 
 export async function register(username: string, password: string): Promise<Session> {
@@ -128,7 +138,7 @@ export async function deleteSyncItems(ids: string[]): Promise<void> {
 }
 
 export async function restore(): Promise<Session | null> {
-  const u = sessionStorage.getItem('user');
+  const u = localStorage.getItem('riot_user') ?? sessionStorage.getItem('user');
   if (!token || !u) return null;
   const user = JSON.parse(u) as User;
   const id = await loadIdentity(user.username);
@@ -140,6 +150,7 @@ export async function restore(): Promise<Session | null> {
       console.warn('Server public key mismatch detected. Syncing local identity public key to server...');
       await req('PUT', '/key', { publicKey: id.publicKey });
       user.publicKey = id.publicKey;
+      localStorage.setItem('riot_user', JSON.stringify(user));
       sessionStorage.setItem('user', JSON.stringify(user));
     }
     const v = await getVault(user.username);
@@ -153,8 +164,7 @@ export async function restore(): Promise<Session | null> {
     }
   } catch (err) {
     if (err instanceof Error && err.message.includes('unauthorized')) {
-      token = null;
-      sessionStorage.clear();
+      clearAuthStorage();
       return null;
     }
     console.warn('Restore peer check warning:', err);
@@ -169,8 +179,7 @@ export async function logout() {
   } catch {
     /* ignore */
   }
-  token = null;
-  sessionStorage.clear();
+  clearAuthStorage();
 }
 
 export const lookupUser = (username: string) => req<User>('GET', `/users/${encodeURIComponent(username)}`);
@@ -179,8 +188,12 @@ export const getToken = () => token;
 
 export async function setProfile(displayName: string) {
   await req('PUT', '/profile', { displayName });
-  const u = sessionStorage.getItem('user');
-  if (u) sessionStorage.setItem('user', JSON.stringify({ ...JSON.parse(u), displayName: displayName.trim() }));
+  const u = localStorage.getItem('riot_user') ?? sessionStorage.getItem('user');
+  if (u) {
+    const updated = JSON.stringify({ ...JSON.parse(u), displayName: displayName.trim() });
+    localStorage.setItem('riot_user', updated);
+    sessionStorage.setItem('user', updated);
+  }
 }
 
 export async function uploadMedia(cipher: Uint8Array<ArrayBuffer>, allowed: string[]): Promise<string> {

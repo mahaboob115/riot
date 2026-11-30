@@ -33,13 +33,28 @@ const passwordSchema = z.string().min(10).max(128);
 
 async function createSession(userId: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await redis.set(`sess:${sha256(token)}`, userId, 'EX', config.sessionTtlSec);
+  const hash = sha256(token);
+  await redis.set(`sess:${hash}`, userId, 'EX', config.sessionTtlSec);
+  await pool.query(
+    'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 * interval \'1 second\')) ON CONFLICT (token_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at',
+    [hash, userId, config.sessionTtlSec],
+  );
   return token;
 }
 
 export async function userIdFromToken(token: string | undefined): Promise<string | null> {
   if (!token || token.length > 128) return null;
-  return redis.get(`sess:${sha256(token)}`);
+  const hash = sha256(token);
+  const cached = await redis.get(`sess:${hash}`);
+  if (cached) return cached;
+  const { rows } = await pool.query(
+    'SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > now()',
+    [hash],
+  );
+  if (!rows[0]) return null;
+  const uid = rows[0].user_id as string;
+  await redis.set(`sess:${hash}`, uid, 'EX', config.sessionTtlSec).catch(() => undefined);
+  return uid;
 }
 
 function bearer(req: FastifyRequest): string | undefined {
@@ -167,7 +182,11 @@ export function registerAuthRoutes(app: FastifyInstance): void {
 
   app.post('/api/logout', async (req) => {
     const t = bearer(req);
-    if (t) await redis.del(`sess:${sha256(t)}`);
+    if (t) {
+      const hash = sha256(t);
+      await redis.del(`sess:${hash}`).catch(() => undefined);
+      await pool.query('DELETE FROM sessions WHERE token_hash=$1', [hash]).catch(() => undefined);
+    }
     return { ok: true };
   });
 

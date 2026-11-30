@@ -29,7 +29,7 @@ export const config = {
     }
   },
   trustProxy: env.TRUST_PROXY === 'true',
-  sessionTtlSec: 12 * 3600,
+  sessionTtlSec: 30 * 24 * 3600,
   queueTtlSec: 7 * 24 * 3600,
   queueMax: 500,
   maxFrameBytes: 128 * 1024,
