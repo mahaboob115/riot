@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { z } from 'zod';
 import { pool } from './db.js';
 import { authenticate } from './auth.js';
