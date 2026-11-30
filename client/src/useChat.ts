@@ -10,6 +10,7 @@ import { blockUser, deleteSyncItems, fetchMedia, fetchSyncItems, getApiBase, lis
 import { loadSettings, saveSettings } from './settings';
 import { WebRTCManager } from './webrtc';
 import { evaluateBotCommand } from './ai';
+import { playMessageReceived } from './ringtone';
 
 export const activeKey = (c: Contact) => (c.keyChanged && c.latestKey ? c.latestKey : c.publicKey);
 export const MAX_GROUP = 20;
@@ -586,6 +587,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
         ]);
         if (activeRef.current === null) open(conv);
         if (activeRef.current !== conv || document.hidden) setUnread((u) => ({ ...u, [conv]: (u[conv] ?? 0) + 1 }));
+        playMessageReceived();
         if (settingsRef.current.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
           new Notification('Riot', { body: `New message from ${label}`, tag: 'riot-chat' });
         }

@@ -5,7 +5,7 @@ import { safetyNumber } from './crypto';
 import { reportUser } from './api';
 import { activeKey, MAX_GROUP, useChat } from './useChat';
 import { generateSmartReplies } from './ai';
-import { ringtone } from './ringtone';
+import { playMessageSent, ringtone } from './ringtone';
 
 type ChatApi = ReturnType<typeof useChat>;
 
@@ -604,19 +604,48 @@ function VideoCallOverlay({
   onToggleScreenShare: () => void;
   senderName: string;
 }) {
+  const [speakerOn, setSpeakerOn] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const callStatus = callSession?.status;
+
+  useEffect(() => {
+    if (callStatus !== 'connected') {
+      setElapsed(0);
+      return;
+    }
+    const start = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [callStatus]);
+
+  useEffect(() => {
+    const vol = speakerOn ? 1.0 : 0.35;
+    if (remoteAudioRef.current) remoteAudioRef.current.volume = vol;
+    if (remoteVideoRef.current) remoteVideoRef.current.volume = vol;
+  }, [speakerOn, remoteStream]);
+
   if (!callSession || callSession.status === 'incoming_ringing') return null;
 
   const isVideo = callSession.type === 'video';
 
+  const callTimer = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] bg-black/95 flex flex-col justify-between p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top,1rem))] pb-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))]">
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-black/95 flex flex-col justify-between p-4 sm:p-6 pt-[max(1.25rem,env(safe-area-inset-top,1.25rem))] pb-[max(1.75rem,env(safe-area-inset-bottom,1.75rem))]">
       <div className="flex justify-between items-center text-white z-10 shrink-0">
         <div>
           <h2 className="text-lg font-semibold">{senderName}</h2>
-          <p className="text-sm text-neutral-400">
-            {callSession.status === 'outgoing_ringing' ? 'Ringing…' : isVideo ? 'Encrypted Video Call (DTLS-SRTP)' : 'Encrypted Voice Call'}
+          <p className="text-sm text-emerald-400 font-medium">
+            {callSession.status === 'outgoing_ringing'
+              ? 'Ringing…'
+              : `${isVideo ? 'Video Call' : 'Voice Call'} • ${callTimer}`}
           </p>
         </div>
+        <span className="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium">
+          🔒 E2EE
+        </span>
       </div>
 
       <div className="flex-1 min-h-0 flex items-center justify-center relative my-4">
@@ -624,8 +653,10 @@ function VideoCallOverlay({
           <div className="w-full h-full relative rounded-2xl overflow-hidden bg-neutral-950 flex items-center justify-center">
             <video
               ref={(el) => {
+                remoteVideoRef.current = el;
                 if (el && remoteStream && el.srcObject !== remoteStream) {
                   el.srcObject = remoteStream;
+                  el.volume = speakerOn ? 1.0 : 0.35;
                   el.play().catch(() => undefined);
                 }
               }}
@@ -658,15 +689,19 @@ function VideoCallOverlay({
           </div>
         ) : (
           <div className="text-center space-y-4">
-            <div className="w-28 h-28 rounded-full bg-neutral-800 text-3xl uppercase grid place-items-center mx-auto text-emerald-400 font-bold border-4 border-emerald-500/40 animate-pulse">
+            <div className="w-28 h-28 rounded-full bg-neutral-800 text-3xl uppercase grid place-items-center mx-auto text-emerald-400 font-bold border-4 border-emerald-500/40 animate-pulse shadow-2xl shadow-emerald-950/60">
               {senderName.replace('@', '').charAt(0) || '📞'}
             </div>
-            <p className="text-xl font-semibold text-neutral-200">{senderName}</p>
-            <p className="text-sm text-neutral-400">{callSession.status === 'outgoing_ringing' ? 'Calling…' : 'Connected (E2EE)'}</p>
+            <p className="text-2xl font-bold text-white">{senderName}</p>
+            <p className="text-sm text-neutral-400">
+              {callSession.status === 'outgoing_ringing' ? 'Ringing…' : `Connected • ${callTimer}`}
+            </p>
             <audio
               ref={(el) => {
+                remoteAudioRef.current = el;
                 if (el && remoteStream && el.srcObject !== remoteStream) {
                   el.srcObject = remoteStream;
+                  el.volume = speakerOn ? 1.0 : 0.35;
                   el.play().catch(() => undefined);
                 }
               }}
@@ -676,33 +711,101 @@ function VideoCallOverlay({
         )}
       </div>
 
-      <div className="flex justify-center items-center gap-4 z-10">
+      {/* In-Call Controls */}
+      <div className="flex justify-center items-start gap-4 sm:gap-6 z-10 shrink-0">
+        {/* Mute */}
         <button
+          type="button"
           onClick={onToggleMute}
-          className={`p-4 rounded-full text-lg ${callSession.isMuted ? 'bg-red-600 text-white' : 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'}`}
+          className="flex flex-col items-center gap-1.5 cursor-pointer group"
         >
-          {callSession.isMuted ? '🔇' : '🎙️'}
+          <span
+            className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+              callSession.isMuted
+                ? 'bg-red-600 text-white ring-2 ring-red-400/60'
+                : 'bg-neutral-800 text-neutral-100 group-hover:bg-neutral-700'
+            }`}
+          >
+            {callSession.isMuted ? '🔇' : '🎙️'}
+          </span>
+          <span className="text-[11px] text-neutral-300 font-medium">
+            {callSession.isMuted ? 'Unmute' : 'Mute'}
+          </span>
         </button>
+
+        {/* Speaker */}
+        <button
+          type="button"
+          onClick={() => setSpeakerOn((s) => !s)}
+          className="flex flex-col items-center gap-1.5 cursor-pointer group"
+        >
+          <span
+            className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+              speakerOn
+                ? 'bg-emerald-600 text-white ring-2 ring-emerald-400/60'
+                : 'bg-neutral-800 text-neutral-300 group-hover:bg-neutral-700'
+            }`}
+          >
+            {speakerOn ? '🔊' : '🔈'}
+          </span>
+          <span className="text-[11px] text-neutral-300 font-medium">
+            {speakerOn ? 'Speaker' : 'Earpiece'}
+          </span>
+        </button>
+
+        {/* Video-only controls */}
         {isVideo && (
           <>
             <button
+              type="button"
               onClick={onToggleVideo}
-              className={`p-4 rounded-full text-lg ${!callSession.isVideoEnabled ? 'bg-red-600 text-white' : 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'}`}
-              title={callSession.isVideoEnabled ? 'Turn off camera' : 'Turn on camera'}
+              className="flex flex-col items-center gap-1.5 cursor-pointer group"
             >
-              {callSession.isVideoEnabled ? '📹' : '🚫'}
+              <span
+                className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+                  !callSession.isVideoEnabled
+                    ? 'bg-red-600 text-white ring-2 ring-red-400/60'
+                    : 'bg-neutral-800 text-neutral-100 group-hover:bg-neutral-700'
+                }`}
+              >
+                {callSession.isVideoEnabled ? '📹' : '🚫'}
+              </span>
+              <span className="text-[11px] text-neutral-300 font-medium">
+                {callSession.isVideoEnabled ? 'Camera' : 'Cam Off'}
+              </span>
             </button>
+
             <button
+              type="button"
               onClick={onToggleScreenShare}
-              className={`p-4 rounded-full text-lg transition-all ${isScreenSharing ? 'bg-emerald-600 text-white ring-2 ring-emerald-400' : 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'}`}
-              title={isScreenSharing ? 'Stop screen sharing' : 'Share screen'}
+              className="hidden sm:flex flex-col items-center gap-1.5 cursor-pointer group"
             >
-              {isScreenSharing ? '🖥️' : '💻'}
+              <span
+                className={`w-14 h-14 rounded-full inline-flex items-center justify-center text-xl transition-all shadow-lg ${
+                  isScreenSharing
+                    ? 'bg-emerald-600 text-white ring-2 ring-emerald-400/60'
+                    : 'bg-neutral-800 text-neutral-100 group-hover:bg-neutral-700'
+                }`}
+              >
+                {isScreenSharing ? '🖥️' : '💻'}
+              </span>
+              <span className="text-[11px] text-neutral-300 font-medium">
+                {isScreenSharing ? 'Sharing' : 'Share'}
+              </span>
             </button>
           </>
         )}
-        <button onClick={onEnd} className="p-4 rounded-full bg-red-600 hover:bg-red-500 text-white text-lg">
-          🔴 End
+
+        {/* End Call */}
+        <button
+          type="button"
+          onClick={onEnd}
+          className="flex flex-col items-center gap-1.5 cursor-pointer group"
+        >
+          <span className="w-14 h-14 rounded-full inline-flex items-center justify-center text-xl bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-950/60 transition-all active:scale-95">
+            📞
+          </span>
+          <span className="text-[11px] text-red-300 font-medium">End</span>
         </button>
       </div>
     </div>
@@ -827,6 +930,8 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   useEffect(() => {
     if (callSession?.status === 'incoming_ringing') {
       ringtone.start();
+    } else if (callSession?.status === 'outgoing_ringing') {
+      ringtone.startDialTone();
     } else {
       ringtone.stop();
     }
@@ -1008,6 +1113,7 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
     if (!active || !draft.trim()) return;
     const text = draft;
     setDraft('');
+    playMessageSent();
     await chat.send(active, text);
   };
 
