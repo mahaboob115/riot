@@ -935,40 +935,70 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
     }
   }, [notifPerm]);
 
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
   const pendingCallActionRef = useRef<{ action: string; callerId: string } | null>(null);
+  const [autoAcceptingCall, setAutoAcceptingCall] = useState(false);
 
-  // Capture ?callAction=accept|decline&caller=... when opened from a background Call Notification
+  // Capture ?callAction=accept|decline&caller=... ONCE on mount (never re-run on chat state changes!)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const action = params.get('callAction');
     const callerId = params.get('caller');
     if (action && callerId) {
       pendingCallActionRef.current = { action, callerId };
+      if (action === 'accept') setAutoAcceptingCall(true);
       window.history.replaceState({}, '', window.location.pathname);
     }
     const onSwMsg = (ev: MessageEvent) => {
       if (ev.data?.type === 'call_action' && ev.data.callerId) {
-        if (ev.data.action === 'accept') void chat.acceptCall();
-        else if (ev.data.action === 'decline') void chat.rejectCall();
-        else pendingCallActionRef.current = { action: ev.data.action, callerId: ev.data.callerId };
+        const act = ev.data.action as string;
+        const cid = ev.data.callerId as string;
+        const current = chatRef.current.callSession;
+        if (act === 'decline') {
+          pendingCallActionRef.current = null;
+          setAutoAcceptingCall(false);
+          if (current?.status === 'incoming_ringing') void chatRef.current.rejectCall();
+          return;
+        }
+        if (act === 'accept') {
+          if (current?.status === 'incoming_ringing') {
+            setAutoAcceptingCall(true);
+            void chatRef.current.acceptCall().finally(() => setAutoAcceptingCall(false));
+          } else {
+            pendingCallActionRef.current = { action: 'accept', callerId: cid };
+            setAutoAcceptingCall(true);
+          }
+        }
       }
     };
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', onSwMsg);
       return () => navigator.serviceWorker.removeEventListener('message', onSwMsg);
     }
-  }, [chat]);
+  }, []);
 
-  // Auto-accept or auto-decline once flushed call offer arrives from server
+  // Auto-accept or auto-decline the instant the flushed call offer arrives from server
   useEffect(() => {
     const pending = pendingCallActionRef.current;
-    if (!pending || callSession?.status !== 'incoming_ringing') return;
-    if (callSession.peerId === pending.callerId) {
+    if (!pending) return;
+    if (callSession?.status === 'incoming_ringing' && callSession.peerId === pending.callerId) {
       pendingCallActionRef.current = null;
-      if (pending.action === 'accept') void chat.acceptCall();
-      else if (pending.action === 'decline') void chat.rejectCall();
+      if (pending.action === 'accept') {
+        void chatRef.current.acceptCall().finally(() => setAutoAcceptingCall(false));
+      } else if (pending.action === 'decline') {
+        setAutoAcceptingCall(false);
+        void chatRef.current.rejectCall();
+      }
     }
-  }, [callSession, chat]);
+  }, [callSession?.status, callSession?.peerId]);
+
+  // Safety timeout: if auto-accept takes >8s (caller hung up), clear the connecting banner
+  useEffect(() => {
+    if (!autoAcceptingCall) return;
+    const t = window.setTimeout(() => setAutoAcceptingCall(false), 8000);
+    return () => window.clearTimeout(t);
+  }, [autoAcceptingCall]);
 
   useEffect(() => {
     if (!chat.inAppNotif) return;
@@ -1302,8 +1332,8 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
         peerOnline={callPeerOnline}
       />
 
-      {/* Incoming Call Ringing Modal */}
-      {callSession?.status === 'incoming_ringing' && (
+      {/* Incoming Call Ringing Modal (hidden when auto-accepting directly from notification bar) */}
+      {callSession?.status === 'incoming_ringing' && !autoAcceptingCall && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl animate-bounce">
             <Avatar name={senderName(callSession.peerId)} />

@@ -946,6 +946,16 @@ export function useChat(session: Session, onAuthFail: () => void) {
           case 'eph':
             void handleEphemeral(m);
             break;
+          case 'call_declined':
+            if (callSessionRef.current && callSessionRef.current.peerId === m.from) {
+              webrtcRef.current?.close();
+              webrtcRef.current = null;
+              setLocalStream(null);
+              setRemoteStream(null);
+              setCallSession(null);
+              setError('Call declined');
+            }
+            break;
           case 'msg':
             chain.current = chain.current.then(async () => void (await handleIncoming(m))).catch(() => undefined);
             break;

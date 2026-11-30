@@ -1,4 +1,4 @@
-const CACHE = 'riot-shell-v6';
+const CACHE = 'riot-shell-v7';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -171,18 +171,31 @@ self.addEventListener('notificationclick', (event) => {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 
       if (notifData.kind === 'call' && notifData.callerId) {
-        const targetAction = action === 'decline' ? 'decline' : action === 'accept' ? 'accept' : 'open';
+        if (action === 'decline') {
+          // Decline silently in the background WITHOUT opening the app!
+          try {
+            const sub = await self.registration.pushManager.getSubscription();
+            if (sub && sub.endpoint) {
+              await fetch('/api/call/decline', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ callerId: notifData.callerId, endpoint: sub.endpoint }),
+              });
+            }
+          } catch {
+            // ignore network errors
+          }
+          for (const client of clients) {
+            client.postMessage({ type: 'call_action', action: 'decline', callerId: notifData.callerId });
+          }
+          return;
+        }
+
+        const targetAction = action === 'accept' ? 'accept' : 'open';
         if (clients.length > 0) {
           const client = clients[0];
           client.postMessage({ type: 'call_action', action: targetAction, callerId: notifData.callerId });
-          if (targetAction !== 'decline' && 'focus' in client) return client.focus();
-          return;
-        }
-        if (targetAction === 'decline') {
-          // Open briefly with decline param so app sends encrypted reject signal & clears pending offer
-          if (self.clients.openWindow) {
-            return self.clients.openWindow(`/?callAction=decline&caller=${encodeURIComponent(notifData.callerId)}`);
-          }
+          if ('focus' in client) return client.focus();
           return;
         }
         if (self.clients.openWindow) {

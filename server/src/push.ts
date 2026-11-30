@@ -3,6 +3,7 @@ import * as webpush from 'web-push';
 import { z } from 'zod';
 import { pool } from './db.js';
 import { authenticate } from './auth.js';
+import { notifyCallDeclined } from './ws.js';
 
 let vapidPublicKey = '';
 
@@ -76,6 +77,22 @@ export function registerPushRoutes(app: FastifyInstance): void {
       });
     }, 4000);
     return { ok: true, delaySec: 4 };
+  });
+
+  // Silent background call decline directly from the phone's notification bar (no need to open app!)
+  app.post('/api/call/decline', async (req, reply) => {
+    const body = z
+      .object({
+        callerId: z.string().uuid(),
+        endpoint: z.string().url().max(2048),
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid input' });
+    const { rows } = await pool.query('SELECT user_id FROM push_subscriptions WHERE endpoint = $1', [body.data.endpoint]);
+    const uid = rows[0]?.user_id as string | undefined;
+    if (!uid) return reply.code(404).send({ error: 'unknown subscription' });
+    await notifyCallDeclined(body.data.callerId, uid);
+    return { ok: true };
   });
 }
 

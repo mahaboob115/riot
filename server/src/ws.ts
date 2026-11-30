@@ -36,6 +36,12 @@ const frame = z.discriminatedUnion('t', [
 ]);
 
 const sockets = new Map<string, Set<WebSocket>>();
+
+export async function notifyCallDeclined(callerId: string, declinerId: string): Promise<void> {
+  await redis.hdel(`pcall:${declinerId}`, callerId).catch(() => undefined);
+  await redis.del(`pcall_ice:${declinerId}:${callerId}`).catch(() => undefined);
+  push(callerId, { t: 'call_declined', from: declinerId });
+}
 /** Connected user -> has opted in to sharing/seeing online status. */
 const presenceOn = new Map<string, boolean>();
 const watchers = new Map<string, Set<string>>(); // watched -> watchers
