@@ -22,13 +22,13 @@ const frame = z.discriminatedUnion('t', [
     pIv: z.string().min(12).max(64).optional(),
   }),
   z.object({ t: z.literal('ack'), id: uuid, from: uuid }),
-  // Ephemeral (typing, call signaling): relayed live; call offers are also cached 45s + pushed to wake closed apps.
+  // Ephemeral (typing, call signaling): relayed live; call offers & ICE candidates are cached 45s + pushed to wake closed apps.
   z.object({
     t: z.literal('eph'),
     to: uuid,
     ct: b64,
     iv: z.string().min(12).max(64),
-    callEvent: z.enum(['offer', 'end']).optional(),
+    callEvent: z.enum(['offer', 'ice', 'end']).optional(),
     callType: z.enum(['audio', 'video']).optional(),
   }),
   z.object({ t: z.literal('sub'), ids: z.array(uuid).max(200) }),
@@ -128,6 +128,19 @@ export function registerWs(app: FastifyInstance): void {
           const c = JSON.parse(raw) as { from: string; ct: string; iv: string; ts: number };
           if (now - c.ts < 45_000) {
             reply({ t: 'eph', from: c.from, ct: c.ct, iv: c.iv });
+            // Also flush any buffered ICE candidates from the caller
+            const iceList = await redis.lrange(`pcall_ice:${me}:${callerId}`, 0, -1);
+            await redis.del(`pcall_ice:${me}:${callerId}`);
+            for (const iceRaw of iceList) {
+              try {
+                const ic = JSON.parse(iceRaw) as { from: string; ct: string; iv: string };
+                reply({ t: 'eph', from: ic.from, ct: ic.ct, iv: ic.iv });
+              } catch {
+                // ignore
+              }
+            }
+          } else {
+            await redis.del(`pcall_ice:${me}:${callerId}`);
           }
         } catch {
           // ignore corrupted
@@ -180,21 +193,26 @@ export function registerWs(app: FastifyInstance): void {
         await redis.expire(qKey(m.to), config.queueTtlSec);
         reply({ t: 'sent', id: m.id });
         push(m.to, { t: 'msg', id: m.id, ...entry });
-        // Always send Web Push so minimized/locked mobile devices alert immediately (Service Worker suppresses if actively focused)
-        void pool
-          .query('SELECT display_name, username, public_key FROM users WHERE id=$1', [uid])
-          .then(({ rows }) => {
-            const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
-            return sendPushToUser(m.to, {
-              title: senderLabel,
-              body: 'New message',
-              tag: `riot-msg-${uid}`,
-              senderPub: rows[0]?.public_key as string | undefined,
-              pCt: m.pCt,
-              pIv: m.pIv,
-            });
-          })
-          .catch(() => undefined);
+        // Only push for real chat/media/poll/task messages (which carry encrypted preview pCt/pIv),
+        // NEVER for silent control frames (read receipts, reactions, edits, deletes, pins, group sync).
+        if (m.pCt && m.pIv) {
+          const senderId = uid;
+          void pool
+            .query('SELECT display_name, username, public_key FROM users WHERE id=$1', [senderId])
+            .then(({ rows }) => {
+              const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
+              return sendPushToUser(m.to, {
+                kind: 'msg',
+                title: senderLabel,
+                body: 'New message',
+                tag: `riot-msg-${senderId}`,
+                senderPub: rows[0]?.public_key as string | undefined,
+                pCt: m.pCt,
+                pIv: m.pIv,
+              });
+            })
+            .catch(() => undefined);
+        }
         return;
       }
 
@@ -225,8 +243,19 @@ export function registerWs(app: FastifyInstance): void {
           return;
         }
 
+        if (m.callEvent === 'ice') {
+          if (sockets.has(m.to)) {
+            push(m.to, { t: 'eph', from: uid, ct: m.ct, iv: m.iv });
+          } else {
+            await redis.rpush(`pcall_ice:${m.to}:${uid}`, JSON.stringify({ from: uid, ct: m.ct, iv: m.iv }));
+            await redis.expire(`pcall_ice:${m.to}:${uid}`, 45);
+          }
+          return;
+        }
+
         if (m.callEvent === 'end') {
           await redis.hdel(`pcall:${m.to}`, uid).catch(() => undefined);
+          await redis.del(`pcall_ice:${m.to}:${uid}`).catch(() => undefined);
           if (sockets.has(m.to)) push(m.to, { t: 'eph', from: uid, ct: m.ct, iv: m.iv });
           void sendPushToUser(m.to, {
             kind: 'call_end',

@@ -49,6 +49,15 @@ export function registerPushRoutes(app: FastifyInstance): void {
     );
     return { ok: true };
   });
+
+  app.post('/api/push/unsubscribe', async (req, reply) => {
+    const uid = await authenticate(req, reply);
+    if (!uid) return;
+    const body = z.object({ endpoint: z.string().url().max(2048) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid endpoint' });
+    await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [body.data.endpoint, uid]);
+    return { ok: true };
+  });
   app.get('/api/push/status', async (req, reply) => {
     const uid = await authenticate(req, reply);
     if (!uid) return;

@@ -136,6 +136,13 @@ export function useChat(session: Session, onAuthFail: () => void) {
       const { [id]: _drop, ...rest } = u;
       return rest;
     });
+    // Clear any OS notifications for this conversation so Android stack resets cleanly
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker.ready
+        .then((reg) => reg.getNotifications({ tag: `riot-msg-${id}` }))
+        .then((list) => list.forEach((n) => n.close()))
+        .catch(() => undefined);
+    }
   }, []);
 
   const putContact = useCallback(
@@ -319,9 +326,11 @@ export function useChat(session: Session, onAuthFail: () => void) {
         ephemeral && payload.kind === 'call_signal'
           ? payload.signal?.type === 'offer'
             ? 'offer'
-            : payload.signal?.type === 'end' || payload.signal?.type === 'reject'
-              ? 'end'
-              : undefined
+            : payload.signal?.type === 'candidate'
+              ? 'ice'
+              : payload.signal?.type === 'end' || payload.signal?.type === 'reject'
+                ? 'end'
+                : undefined
           : undefined;
       const callType =
         ephemeral && payload.kind === 'call_signal' && payload.signal?.type === 'offer'
@@ -635,25 +644,13 @@ export function useChat(session: Session, onAuthFail: () => void) {
         if (activeRef.current !== conv) {
           setInAppNotif({ id: m.id ?? String(Date.now()), convId: conv, sender: label, body: preview });
         }
-        if (settingsRef.current.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || activeRef.current !== conv)) {
-          const notifTitle = label;
-          const notifOpts: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
-            body: preview,
-            icon: '/icon-192.png',
-            badge: '/badge-96.png',
-            tag: `riot-${conv}`,
-            renotify: true,
-            silent: false,
-            vibrate: [200, 100, 200],
-          };
-          if ('serviceWorker' in navigator) {
-            void navigator.serviceWorker.ready
-              .then((reg) => reg.showNotification(notifTitle, notifOpts))
-              .catch(() => {
-                try { new Notification(notifTitle, notifOpts); } catch { /* ignore */ }
-              });
-          } else {
-            try { new Notification(notifTitle, notifOpts); } catch { /* ignore */ }
+        // OS notifications are handled by sw.js Web Push (single source of truth, prevents duplicates).
+        // Only fall back to window.Notification on desktop browsers that lack PushManager.
+        if (settingsRef.current.notify && 'Notification' in window && !('PushManager' in window) && Notification.permission === 'granted' && document.hidden) {
+          try {
+            new Notification(label, { body: preview, icon: '/icon-192.png', badge: '/badge-96.png', tag: `riot-msg-${conv}` });
+          } catch {
+            // ignore
           }
         }
         if (p.media) void downloadMedia(p.media);

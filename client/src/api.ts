@@ -175,6 +175,17 @@ export async function restore(): Promise<Session | null> {
 
 export async function logout() {
   try {
+    if ('serviceWorker' in navigator && 'PushManager' in window) {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub?.endpoint) {
+        await req('POST', '/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => undefined);
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
     await req('POST', '/logout');
   } catch {
     /* ignore */
