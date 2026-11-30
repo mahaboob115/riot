@@ -6,7 +6,15 @@ import ErrorBoundary from './ErrorBoundary';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    void navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        void reg.update().catch(() => undefined);
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) void reg.update().catch(() => undefined);
+        });
+      })
+      .catch(() => undefined);
   });
 }
 

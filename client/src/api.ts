@@ -248,7 +248,8 @@ export async function subscribeWebPush(): Promise<{ ok: boolean; reason?: string
     if (Notification.permission !== 'granted') return { ok: false, reason: `Permission is ${Notification.permission}` };
     const { publicKey } = await req<{ publicKey: string }>('GET', '/push/vapid-key');
     if (!publicKey) return { ok: false, reason: 'Server VAPID key missing' };
-    await navigator.serviceWorker.register('/sw.js');
+    const regInit = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+    void regInit.update().catch(() => undefined);
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
