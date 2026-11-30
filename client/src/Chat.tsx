@@ -813,6 +813,8 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [editingDraft, setEditingDraft] = useState('');
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [deleteTargetMsg, setDeleteTargetMsg] = useState<Msg | null>(null);
+  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
 
   const bottom = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -885,6 +887,8 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
     setShowInfo(false);
     setMenuOpen(false);
     setShowEmojiPicker(false);
+    setShowAttachMenu(false);
+    setSelectedMsgId(null);
     void stopRecRef.current(false);
   }, [active]);
   useEffect(() => {
@@ -1489,13 +1493,19 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
             {showInfo && g && <GroupPanel g={g} me={session.user.id} chat={chat} toast={setToast} />}
 
             {/* Messages Thread */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
+            <div
+              className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3"
+              onClick={() => setSelectedMsgId(null)}
+            >
               {displayedThread.map((m) => (
                 <div key={m.id} id={`msg-${m.id}`} className={`group relative flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
-                  {/* Floating Action Menu on hover */}
+                  {/* Floating Action Menu (hover on desktop, tap message on mobile) */}
                   <div
-                    className={`absolute -top-3 z-20 hidden group-hover:flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-900 border border-neutral-700/80 shadow-xl text-xs backdrop-blur-md ${
-                      m.mine ? 'right-2' : 'left-2'
+                    onClick={(e) => e.stopPropagation()}
+                    className={`absolute -top-9 sm:-top-4 z-30 ${
+                      selectedMsgId === m.id ? 'flex' : 'hidden group-hover:flex'
+                    } items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-900 border border-neutral-700/90 shadow-2xl text-sm backdrop-blur-md ${
+                      m.mine ? 'right-1' : 'left-1'
                     }`}
                   >
                     {/* Edit button on left side for sender's own text messages */}
@@ -1506,54 +1516,77 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                           onClick={() => {
                             setEditingMsgId(m.id);
                             setEditingDraft(m.text);
+                            setSelectedMsgId(null);
                           }}
-                          className="hover:scale-125 transition-transform px-1 cursor-pointer text-xs text-neutral-300 hover:text-emerald-300"
+                          className="hover:scale-125 active:scale-95 transition-transform p-1 cursor-pointer text-sm text-neutral-200 hover:text-emerald-300 leading-none"
                           title="Edit message"
                         >
                           ✏️
                         </button>
-                        <span className="w-px h-3 bg-neutral-700 mx-0.5" />
+                        <span className="w-px h-4 bg-neutral-700" />
                       </>
                     )}
                     {['❤️', '👍', '😂', '🔥', '😮', '👏'].map((emoji) => (
                       <button
                         key={emoji}
                         type="button"
-                        onClick={() => active && void chat.reactToMsg(active, m.id, emoji)}
-                        className="hover:scale-125 transition-transform px-0.5 cursor-pointer text-xs"
+                        onClick={() => {
+                          if (active) void chat.reactToMsg(active, m.id, emoji);
+                          setSelectedMsgId(null);
+                        }}
+                        className="hover:scale-125 active:scale-95 transition-transform p-0.5 cursor-pointer text-sm leading-none"
                         title={`React with ${emoji}`}
                       >
                         {emoji}
                       </button>
                     ))}
-                    <span className="w-px h-3 bg-neutral-700 mx-0.5" />
+                    <span className="w-px h-4 bg-neutral-700" />
                     <button
                       type="button"
-                      onClick={() => active && void chat.togglePin(active, m.id)}
-                      className={`hover:scale-110 px-1 cursor-pointer text-xs ${m.pinned ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-neutral-200'}`}
+                      onClick={() => {
+                        if (active) void chat.togglePin(active, m.id);
+                        setSelectedMsgId(null);
+                      }}
+                      className={`hover:scale-110 active:scale-95 p-1 cursor-pointer text-sm leading-none ${m.pinned ? 'text-emerald-400 font-bold' : 'text-neutral-300 hover:text-white'}`}
                       title={m.pinned ? 'Unpin message' : 'Pin message'}
                     >
                       📌
                     </button>
                     <button
                       type="button"
-                      onClick={() => chat.toggleStar(m.id)}
-                      className={`hover:scale-110 px-1 cursor-pointer text-xs ${m.starred ? 'text-amber-400 font-bold' : 'text-neutral-400 hover:text-neutral-200'}`}
+                      onClick={() => {
+                        chat.toggleStar(m.id);
+                        setSelectedMsgId(null);
+                      }}
+                      className={`hover:scale-110 active:scale-95 p-1 cursor-pointer text-sm leading-none ${m.starred ? 'text-amber-400 font-bold' : 'text-neutral-300 hover:text-white'}`}
                       title={m.starred ? 'Unstar message' : 'Star message'}
                     >
                       ⭐
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeleteTargetMsg(m)}
-                      className="hover:scale-110 px-1 cursor-pointer text-xs text-neutral-400 hover:text-red-400"
+                      onClick={() => {
+                        setDeleteTargetMsg(m);
+                        setSelectedMsgId(null);
+                      }}
+                      className="hover:scale-110 active:scale-95 p-1 cursor-pointer text-sm leading-none text-neutral-300 hover:text-red-400"
                       title="Delete message"
                     >
                       🗑️
                     </button>
                   </div>
 
-                  <div className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 shadow-sm space-y-1.5 relative ${m.failed && !m.mine ? 'bg-red-950 text-red-300' : m.mine ? 'bg-emerald-700 text-white' : 'bg-neutral-800 text-neutral-100'}`}>
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (editingMsgId !== m.id) {
+                        setSelectedMsgId((prev) => (prev === m.id ? null : m.id));
+                      }
+                    }}
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 shadow-sm space-y-1.5 relative cursor-pointer transition-all ${
+                      selectedMsgId === m.id ? 'ring-2 ring-emerald-400/70' : ''
+                    } ${m.failed && !m.mine ? 'bg-red-950 text-red-300' : m.mine ? 'bg-emerald-700 text-white' : 'bg-neutral-800 text-neutral-100'}`}
+                  >
                     {/* Pinned Badge */}
                     {m.pinned && (
                       <span className="inline-flex items-center gap-1 text-[10px] bg-black/30 border border-white/10 text-emerald-300 px-1.5 py-0.2 rounded-full font-semibold">
@@ -1723,9 +1756,64 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                   </>
                 )}
 
+                {/* + Attach / Poll / Checklist Menu Popover */}
+                {showAttachMenu && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setShowAttachMenu(false)} />
+                    <div className="absolute bottom-16 left-2 sm:left-3 w-52 rounded-2xl bg-neutral-900 border border-neutral-800 shadow-2xl py-1.5 z-40 text-xs text-neutral-200 space-y-0.5 backdrop-blur-md">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAttachMenu(false);
+                          fileRef.current?.click();
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-neutral-800/80 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <span className="text-base">📎</span>
+                        <span className="font-medium">Photo or File</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAttachMenu(false);
+                          setModal('poll');
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-neutral-800/80 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <span className="text-base">📊</span>
+                        <span className="font-medium">Create Poll</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAttachMenu(false);
+                          setModal('task');
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-neutral-800/80 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <span className="text-base">📋</span>
+                        <span className="font-medium">Create Checklist</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+
                 <input ref={fileRef} type="file" className="hidden" onChange={onFile} />
                 <input ref={nativeCamRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onNativeCameraFile} />
-                <button type="button" title="Attach photo or file" disabled={!online || !convReady || chat.uploading} className="w-10 h-10 inline-flex items-center justify-center rounded-xl text-lg leading-none text-neutral-300 hover:text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer shrink-0 transition-colors" onClick={() => fileRef.current?.click()}>📎</button>
+                <button
+                  type="button"
+                  title="Attach, Poll, or Checklist"
+                  disabled={!online || !convReady || chat.uploading}
+                  className={`w-10 h-10 inline-flex items-center justify-center rounded-xl text-xl font-bold leading-none disabled:opacity-40 cursor-pointer shrink-0 transition-all ${
+                    showAttachMenu ? 'bg-emerald-500/20 text-emerald-400 rotate-45' : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+                  }`}
+                  onClick={() => {
+                    setShowEmojiPicker(false);
+                    setShowAttachMenu((s) => !s);
+                  }}
+                >
+                  +
+                </button>
                 <button type="button" title="Create Poll" disabled={!online || !convReady} className="hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-xl text-lg leading-none text-neutral-300 hover:text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer shrink-0 transition-colors" onClick={() => setModal('poll')}>📊</button>
                 <button type="button" title="Create Checklist" disabled={!online || !convReady} className="hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-xl text-lg leading-none text-neutral-300 hover:text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer shrink-0 transition-colors" onClick={() => setModal('task')}>📋</button>
                 <button
