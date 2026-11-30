@@ -1,0 +1,9 @@
+@echo off
+title Stopping Riot Services...
+echo Stopping Riot Node processes...
+taskkill /F /IM node.exe /T 2>nul
+echo Stopping Postgres & Redis...
+taskkill /F /IM redis-server.exe 2>nul
+taskkill /F /IM postgres.exe 2>nul
+echo Done! All Riot services stopped.
+pause

@@ -1,0 +1,209 @@
+import type { Session, User } from './types';
+import { decryptKeyBundle, deriveVaultKey, encryptKeyBundle, generateIdentity } from './crypto';
+import { getVault, loadIdentity, saveIdentity, setVault } from './keystore';
+
+let token: string | null = sessionStorage.getItem('token');
+
+export const getApiBase = () => {
+  if (typeof window !== 'undefined' && (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+    return localStorage.getItem('riot_server_url') || 'https://192.168.0.6:5174';
+  }
+  return '';
+};
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${getApiBase()}/api${path}`, {
+    method,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
+    credentials: 'omit',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(res.status === 429 ? 'Too many attempts, slow down' : (data.error ?? 'Request failed'));
+  return data as T;
+}
+
+function persist(user: User, t: string) {
+  token = t;
+  sessionStorage.setItem('token', t);
+  sessionStorage.setItem('user', JSON.stringify(user));
+}
+
+export async function register(username: string, password: string): Promise<Session> {
+  const vault = await deriveVaultKey(username, password);
+  const id = await generateIdentity();
+  const encryptedKeys = await encryptKeyBundle(vault, id.privateKey);
+  const r = await req<{ token: string; user: User }>('POST', '/register', {
+    username,
+    password,
+    publicKey: id.publicKey,
+    encryptedKeys,
+  });
+  await saveIdentity(username, id);
+  await setVault(username, vault);
+  persist(r.user, r.token);
+  return { user: r.user, token: r.token, privateKey: id.privateKey };
+}
+
+export async function login(username: string, password: string): Promise<{ session: Session; newKey: boolean }> {
+  const r = await req<{ token: string; user: User; encryptedKeys?: string }>('POST', '/login', { username, password });
+  persist(r.user, r.token);
+
+  const vault = await deriveVaultKey(username, password);
+  await setVault(username, vault);
+
+  let privateKey: CryptoKey | null = null;
+  let newKey = false;
+
+  if (r.encryptedKeys) {
+    try {
+      privateKey = await decryptKeyBundle(vault, r.encryptedKeys);
+      await saveIdentity(username, { privateKey, publicKey: r.user.publicKey });
+    } catch (e) {
+      console.warn('Could not restore encrypted key bundle:', e);
+    }
+  }
+
+  if (!privateKey) {
+    let id = await loadIdentity(username);
+    let canExport = false;
+    if (id) {
+      try {
+        await encryptKeyBundle(vault, id.privateKey);
+        canExport = true;
+      } catch {
+        canExport = false;
+      }
+    }
+
+    if (!id || !canExport) {
+      id = await generateIdentity();
+      newKey = true;
+    }
+
+    if (r.user.publicKey !== id.publicKey) {
+      await req('PUT', '/key', { publicKey: id.publicKey });
+      r.user.publicKey = id.publicKey;
+      persist(r.user, r.token);
+    }
+
+    privateKey = id.privateKey;
+    try {
+      const encBundle = await encryptKeyBundle(vault, privateKey);
+      await req('POST', '/user/keys', { encryptedKeys: encBundle });
+      await saveIdentity(username, { privateKey, publicKey: r.user.publicKey });
+    } catch (e) {
+      console.error('Failed to sync encrypted keys:', e);
+    }
+  }
+
+  return { session: { user: r.user, token: r.token, privateKey }, newKey };
+}
+
+export interface SyncItem {
+  id: string;
+  kind: 'msg' | 'contact' | 'group';
+  peerId: string;
+  data: string;
+  createdAt?: number;
+}
+
+export async function fetchSyncItems(): Promise<SyncItem[]> {
+  const r = await req<{ items: SyncItem[] }>('GET', '/sync');
+  return r.items || [];
+}
+
+export async function pushSyncItems(items: SyncItem[]): Promise<void> {
+  if (!items.length) return;
+  await req('POST', '/sync', { items });
+}
+
+export async function deleteSyncItems(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await req('POST', '/sync/delete', { ids });
+}
+
+export async function restore(): Promise<Session | null> {
+  const u = sessionStorage.getItem('user');
+  if (!token || !u) return null;
+  const user = JSON.parse(u) as User;
+  const id = await loadIdentity(user.username);
+  if (!id) return null;
+
+  try {
+    const peer = await lookupPeer(user.id);
+    if (peer.publicKey && peer.publicKey !== id.publicKey) {
+      console.warn('Server public key mismatch detected. Syncing local identity public key to server...');
+      await req('PUT', '/key', { publicKey: id.publicKey });
+      user.publicKey = id.publicKey;
+      sessionStorage.setItem('user', JSON.stringify(user));
+    }
+    const v = await getVault(user.username);
+    if (v) {
+      try {
+        const enc = await encryptKeyBundle(v, id.privateKey);
+        await req('POST', '/user/keys', { encryptedKeys: enc });
+      } catch (err) {
+        console.warn('Could not sync encryptedKeys on restore:', err);
+      }
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('unauthorized')) {
+      token = null;
+      sessionStorage.clear();
+      return null;
+    }
+    console.warn('Restore peer check warning:', err);
+  }
+
+  return { user, token, privateKey: id.privateKey };
+}
+
+export async function logout() {
+  try {
+    await req('POST', '/logout');
+  } catch {
+    /* ignore */
+  }
+  token = null;
+  sessionStorage.clear();
+}
+
+export const lookupUser = (username: string) => req<User>('GET', `/users/${encodeURIComponent(username)}`);
+export const lookupPeer = (id: string) => req<User>('GET', `/peers/${encodeURIComponent(id)}`);
+export const getToken = () => token;
+
+export async function setProfile(displayName: string) {
+  await req('PUT', '/profile', { displayName });
+  const u = sessionStorage.getItem('user');
+  if (u) sessionStorage.setItem('user', JSON.stringify({ ...JSON.parse(u), displayName: displayName.trim() }));
+}
+
+export async function uploadMedia(cipher: Uint8Array<ArrayBuffer>, allowed: string[]): Promise<string> {
+  const res = await fetch(`${getApiBase()}/api/media`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${token}`, 'X-Allowed': allowed.join(',') },
+    body: cipher,
+  });
+  if (!res.ok) throw new Error('Upload failed');
+  const { id } = (await res.json()) as { id: string };
+  return id;
+}
+
+export async function fetchMedia(id: string): Promise<Uint8Array<ArrayBuffer>> {
+  const res = await fetch(`${getApiBase()}/api/media/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error('Media download failed');
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export const blockUser = (id: string) => req<void>('POST', `/blocks/${id}`);
+export const unblockUser = (id: string) => req<void>('DELETE', `/blocks/${id}`);
+export const listBlocks = () => req<string[]>('GET', '/blocks');
+export const reportUser = (reported: string, reason: string, details: string, evidence?: string) =>
+  req<void>('POST', '/reports', { reported, reason, details, evidence });

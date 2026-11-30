@@ -1,0 +1,12 @@
+node_modules/
+client/dist/
+server/dist/
+server/media-data/
+.gradle/
+client/android/.gradle/
+client/android/app/build/
+client/android/build/
+client/public/*.apk
+release/
+*.log
+.env

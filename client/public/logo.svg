@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a1914" />
+      <stop offset="50%" stop-color="#050a08" />
+      <stop offset="100%" stop-color="#020403" />
+    </linearGradient>
+
+    <!-- Emerald Glow Gradient -->
+    <linearGradient id="primaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="50%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+
+    <!-- Accent Teal Gradient -->
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+
+    <!-- Shadow filter -->
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="16" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Squircle Base for App Icon -->
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)" />
+
+  <!-- Subtle Rim Light Border -->
+  <rect width="504" height="504" x="4" y="4" rx="116" fill="none" stroke="url(#accentGrad)" stroke-width="2.5" opacity="0.35" />
+
+  <!-- Ambient Glow Behind Symbol -->
+  <circle cx="256" cy="256" r="140" fill="#10b981" opacity="0.12" filter="url(#glow)" />
+
+  <!-- Iconic 'R' & Shield Emblem for Riot -->
+  <g transform="translate(10, 0)">
+    <!-- Vertical Spine of R -->
+    <rect x="156" y="140" width="46" height="232" rx="23" fill="url(#primaryGrad)" />
+    
+    <!-- Top Loop of R -->
+    <path d="M182 140 H280 C336 140 376 172 376 226 C376 280 336 312 280 312 H182" 
+          fill="none" 
+          stroke="url(#accentGrad)" 
+          stroke-width="46" 
+          stroke-linecap="round" 
+          stroke-linejoin="round" />
+
+    <!-- Dynamic Diagonal Kick of R with Cyber Blade Angle -->
+    <path d="M260 290 L356 372" 
+          fill="none" 
+          stroke="url(#primaryGrad)" 
+          stroke-width="46" 
+          stroke-linecap="round" />
+
+    <!-- Security Node Core Indicator in the Loop -->
+    <circle cx="270" cy="226" r="18" fill="#34d399" filter="url(#glow)" />
+    <circle cx="270" cy="226" r="8" fill="#ffffff" />
+  </g>
+</svg>
