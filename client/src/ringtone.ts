@@ -61,8 +61,8 @@ export function playMessageReceived(): void {
       osc.start(now + offset);
       osc.stop(now + offset + dur + 0.01);
     };
-    playNote(659.25, 0, 0.12, 0.14);     // E5
-    playNote(880.0, 0.09, 0.18, 0.16);   // A5
+    playNote(659.25, 0, 0.14, 0.35);     // E5
+    playNote(880.0, 0.09, 0.22, 0.42);   // A5
   } catch {
     // ignore audio block
   }

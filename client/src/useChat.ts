@@ -38,7 +38,24 @@ export function useChat(session: Session, onAuthFail: () => void) {
   const [active, setActive] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [unread, setUnread] = useState<Record<string, number>>({});
+  const [unread, setUnread] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`unread_${user.id}`) || '{}');
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(`unread_${user.id}`, JSON.stringify(unread));
+    } catch {
+      // ignore quota
+    }
+    const total = Object.values(unread).reduce((a, b) => a + b, 0);
+    const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    if (total > 0 && nav.setAppBadge) void nav.setAppBadge(total).catch(() => undefined);
+    else if (total === 0 && nav.clearAppBadge) void nav.clearAppBadge().catch(() => undefined);
+  }, [unread, user.id]);
   const [settings, setSettings] = useState<Settings>(() => loadSettings(user.id));
   const [myPresence, setMyPresence] = useState(false);
   const [presence, setPresence] = useState<Record<string, boolean>>({});
@@ -586,7 +603,6 @@ export function useChat(session: Session, onAuthFail: () => void) {
             task: p.task,
           },
         ]);
-        if (activeRef.current === null) open(conv);
         if (activeRef.current !== conv || document.hidden) setUnread((u) => ({ ...u, [conv]: (u[conv] ?? 0) + 1 }));
         playMessageReceived();
         const preview = p.text

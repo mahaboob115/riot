@@ -1,4 +1,4 @@
-const CACHE = 'riot-shell-v3';
+const CACHE = 'riot-shell-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -13,23 +13,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Background Web Push handler — wakes up Android/iOS PWA even when app is closed or screen is locked
+// Background Web Push handler — wakes up Android/iOS PWA even when minimized, closed, or screen locked
 self.addEventListener('push', (event) => {
-  let data = { title: 'Riot', body: 'New encrypted message', tag: 'riot-msg' };
+  let data = { title: 'Riot', body: 'New message', tag: 'riot-msg' };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {
     if (event.data) data.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      tag: data.tag || 'riot-msg',
-      renotify: true,
-      silent: false,
-      vibrate: [200, 100, 200],
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const isFocused = clients.some((c) => c.visibilityState === 'visible' && c.focused);
+      if (isFocused) return;
+      return self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        tag: data.tag || 'riot-msg',
+        renotify: true,
+        silent: false,
+        vibrate: [250, 100, 250],
+      });
     }),
   );
 });

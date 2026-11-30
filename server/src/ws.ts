@@ -148,20 +148,19 @@ export function registerWs(app: FastifyInstance): void {
         await redis.hsetnx(qKey(m.to), `${uid}:${m.id}`, JSON.stringify({ id: m.id, ...entry }));
         await redis.expire(qKey(m.to), config.queueTtlSec);
         reply({ t: 'sent', id: m.id });
-        const deliveredLive = push(m.to, { t: 'msg', id: m.id, ...entry });
-        if (!deliveredLive) {
-          void pool
-            .query('SELECT display_name, username FROM users WHERE id=$1', [uid])
-            .then(({ rows }) => {
-              const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
-              return sendPushToUser(m.to, {
-                title: `Riot • ${senderLabel}`,
-                body: 'New encrypted message',
-                tag: `riot-msg-${uid}`,
-              });
-            })
-            .catch(() => undefined);
-        }
+        push(m.to, { t: 'msg', id: m.id, ...entry });
+        // Always send Web Push so minimized/locked mobile devices alert immediately (Service Worker suppresses if actively focused)
+        void pool
+          .query('SELECT display_name, username FROM users WHERE id=$1', [uid])
+          .then(({ rows }) => {
+            const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
+            return sendPushToUser(m.to, {
+              title: `Riot • ${senderLabel}`,
+              body: 'New message',
+              tag: `riot-msg-${uid}`,
+            });
+          })
+          .catch(() => undefined);
         return;
       }
 

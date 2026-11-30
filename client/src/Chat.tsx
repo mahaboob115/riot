@@ -1445,33 +1445,46 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
         <ul className={`${mobileTab === 'stories' ? 'hidden md:block' : 'block'} flex-1 min-h-0 overflow-y-auto`}>
           {convs
             .filter((x) => (mobileTab === 'groups' ? x.group : true))
-            .map((x) => (
+            .map((x) => {
+              const lastMsg = last(x.id);
+              const count = unread[x.id] || 0;
+              return (
             <li key={x.id}>
               <button onClick={() => chat.select(x.id)} className={`w-full text-left px-4 py-3 hover:bg-neutral-900/70 active:bg-neutral-900 flex gap-3 items-center border-b border-neutral-900/60 transition-colors ${x.id === active ? 'bg-neutral-900' : ''}`}>
                 <Avatar name={x.name} group={x.group} online={!x.group && presence[x.id]} />
                 <span className="min-w-0 flex-1">
                   <span className="flex justify-between items-center gap-2">
-                    <span className={`truncate text-[15px] md:text-sm ${unread[x.id] ? 'font-bold text-white' : 'font-medium text-neutral-100'}`}>{x.name}</span>
+                    <span className={`truncate text-[15px] md:text-sm ${count ? 'font-bold text-white' : 'font-medium text-neutral-100'}`}>{x.name}</span>
+                    <span className={`text-[11px] shrink-0 ${count ? 'text-emerald-400 font-semibold' : 'text-neutral-500'}`}>
+                      {lastMsg ? new Date(lastMsg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                    </span>
+                  </span>
+                  <span className="flex justify-between items-center gap-2 mt-0.5">
+                    <span className={`block text-xs truncate ${count ? 'text-neutral-200 font-medium' : 'text-neutral-400'}`}>
+                      {typing[x.id] ? <span className="text-emerald-400 font-medium">typing…</span> : (() => {
+                        if (!lastMsg) return x.group ? 'Group chat' : 'No messages yet';
+                        if (lastMsg.poll) return '📊 Poll: ' + lastMsg.poll.question;
+                        if (lastMsg.task) return '📋 Task: ' + lastMsg.task.title;
+                        if (lastMsg.call) return lastMsg.call.type === 'video' ? '📹 Video call' : '📞 Voice call';
+                        if (lastMsg.media) return lastMsg.media.kind === 'audio' ? '🎤 Voice message' : lastMsg.media.kind === 'image' ? '🖼 Photo' : '📎 File';
+                        return lastMsg.text;
+                      })()}
+                    </span>
                     <span className="text-xs flex items-center gap-1 shrink-0">
                       {x.contact?.keyChanged ? '⚠️' : x.contact?.verified ? '✅' : ''}
                       {!x.group && blocked.has(x.id) ? '🚫' : ''}
-                      {unread[x.id] ? <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] text-black font-bold">{unread[x.id]}</span> : null}
+                      {count > 0 && (
+                        <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-emerald-500 text-black text-[11px] font-extrabold inline-flex items-center justify-center shadow-sm shadow-emerald-950">
+                          {count > 99 ? '99+' : count}
+                        </span>
+                      )}
                     </span>
-                  </span>
-                  <span className="block text-xs text-neutral-400 truncate mt-0.5">
-                    {typing[x.id] ? <span className="text-emerald-400 font-medium">typing…</span> : (() => {
-                      const l = last(x.id);
-                      if (!l) return x.group ? 'Group chat' : 'No messages yet';
-                      if (l.poll) return '📊 Poll: ' + l.poll.question;
-                      if (l.task) return '📋 Task: ' + l.task.title;
-                      if (l.media) return l.media.kind === 'audio' ? '🎤 Voice message' : l.media.kind === 'image' ? '🖼 Photo' : '📎 File';
-                      return l.text;
-                    })()}
                   </span>
                 </span>
               </button>
             </li>
-          ))}
+              );
+            })}
           {convs.filter((x) => (mobileTab === 'groups' ? x.group : true)).length === 0 && (
             <li className="p-8 text-center text-xs text-neutral-500">
               {mobileTab === 'groups'
@@ -1486,11 +1499,18 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
           <button
             type="button"
             onClick={() => setMobileTab('chats')}
-            className={`flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
+            className={`relative flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
               mobileTab === 'chats' ? 'text-emerald-400' : 'text-neutral-400'
             }`}
           >
-            <span className="text-lg leading-none">💬</span>
+            <span className="relative text-lg leading-none">
+              💬
+              {Object.values(unread).reduce((a, b) => a + b, 0) > 0 && (
+                <span className="absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-black text-[10px] font-extrabold inline-flex items-center justify-center">
+                  {Object.values(unread).reduce((a, b) => a + b, 0) > 99 ? '99+' : Object.values(unread).reduce((a, b) => a + b, 0)}
+                </span>
+              )}
+            </span>
             <span>Chats</span>
           </button>
           <button
