@@ -230,12 +230,14 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-export async function subscribeWebPush(): Promise<boolean> {
+export async function subscribeWebPush(): Promise<{ ok: boolean; reason?: string }> {
   try {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
-    if (Notification.permission !== 'granted') return false;
+    if (!('serviceWorker' in navigator)) return { ok: false, reason: 'Service Worker not supported' };
+    if (!('PushManager' in window)) return { ok: false, reason: 'Push not supported in this browser (open in Chrome → Install app)' };
+    if (Notification.permission !== 'granted') return { ok: false, reason: `Permission is ${Notification.permission}` };
     const { publicKey } = await req<{ publicKey: string }>('GET', '/push/vapid-key');
-    if (!publicKey) return false;
+    if (!publicKey) return { ok: false, reason: 'Server VAPID key missing' };
+    await navigator.serviceWorker.register('/sw.js');
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
@@ -245,13 +247,18 @@ export async function subscribeWebPush(): Promise<boolean> {
       });
     }
     const json = sub.toJSON();
-    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+      return { ok: false, reason: 'Incomplete push subscription' };
+    }
     await req('POST', '/push/subscribe', {
       endpoint: json.endpoint,
       keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
     });
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'Push subscribe failed' };
   }
 }
+
+export const getPushStatus = () => req<{ count: number; hasVapid: boolean }>('GET', '/push/status');
+export const sendTestPush = () => req<{ ok: boolean; delaySec: number }>('POST', '/push/test');

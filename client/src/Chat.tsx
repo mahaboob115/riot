@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CallRecord, Contact, Group, Msg, PollData, Session, Settings, Story, TaskData } from './types';
 import { contactName } from './types';
 import { safetyNumber } from './crypto';
-import { reportUser, subscribeWebPush } from './api';
+import { reportUser, sendTestPush, subscribeWebPush } from './api';
 import { activeKey, MAX_GROUP, useChat } from './useChat';
 import { generateSmartReplies } from './ai';
 import { playMessageSent, ringtone } from './ringtone';
@@ -925,10 +925,13 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   );
+  const [pushState, setPushState] = useState<string>('');
 
   useEffect(() => {
     if (notifPerm === 'granted') {
-      void subscribeWebPush();
+      void subscribeWebPush().then((res) => {
+        setPushState(res.ok ? 'Active ✅' : (res.reason || 'Not subscribed'));
+      });
     }
   }, [notifPerm]);
 
@@ -2340,7 +2343,46 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
             <Toggle label="Online status" hint="Show when you're online, and see when contacts are." on={chat.myPresence} onChange={chat.togglePresence} />
             <Toggle label="Typing indicators" hint="Sent end-to-end encrypted, never stored." on={settings.typing} onChange={(v) => void chat.updateSettings({ typing: v })} />
             <Toggle label="Read receipts" hint="Sent end-to-end encrypted. 1:1 chats only." on={settings.readReceipts} onChange={(v) => void chat.updateSettings({ readReceipts: v })} />
-            <Toggle label="Desktop notifications" hint="When the tab is in the background." on={settings.notify} onChange={(v) => void chat.updateSettings({ notify: v })} />
+            <Toggle label="Message notifications" hint="Alert with sound even when app is closed." on={settings.notify} onChange={(v) => void chat.updateSettings({ notify: v })} />
+            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-neutral-400">Background Push:</span>
+                <span className={pushState.includes('✅') ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-medium'}>
+                  {pushState || (notifPerm === 'granted' ? 'Checking…' : `Permission: ${notifPerm}`)}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if ('Notification' in window && Notification.permission !== 'granted') {
+                      const p = await Notification.requestPermission();
+                      setNotifPerm(p);
+                    }
+                    const res = await subscribeWebPush();
+                    setPushState(res.ok ? 'Active ✅' : (res.reason || 'Failed'));
+                    setToast(res.ok ? 'Background push enabled! 🔔' : `Push error: ${res.reason}`);
+                  }}
+                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  🔔 Enable / Sync Push
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await sendTestPush();
+                      setToast('Test push scheduled — minimize app now! Fires in 4s 🔔');
+                    } catch {
+                      setToast('Could not schedule test push');
+                    }
+                  }}
+                  className="py-1.5 px-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-medium cursor-pointer"
+                >
+                  🧪 Test (4s)
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="pt-2 border-t border-neutral-800 space-y-2">

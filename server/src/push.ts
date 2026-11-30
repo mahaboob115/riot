@@ -49,6 +49,25 @@ export function registerPushRoutes(app: FastifyInstance): void {
     );
     return { ok: true };
   });
+  app.get('/api/push/status', async (req, reply) => {
+    const uid = await authenticate(req, reply);
+    if (!uid) return;
+    const { rows } = await pool.query('SELECT count(*)::int AS count FROM push_subscriptions WHERE user_id = $1', [uid]);
+    return { count: rows[0]?.count ?? 0, hasVapid: !!vapidPublicKey };
+  });
+
+  app.post('/api/push/test', async (req, reply) => {
+    const uid = await authenticate(req, reply);
+    if (!uid) return;
+    setTimeout(() => {
+      void sendPushToUser(uid, {
+        title: 'Riot • Test Notification',
+        body: 'Background notifications & sound are working! 🔔',
+        tag: `riot-test-${Date.now()}`,
+      });
+    }, 4000);
+    return { ok: true, delaySec: 4 };
+  });
 }
 
 export async function sendPushToUser(
@@ -76,13 +95,14 @@ export async function sendPushToUser(
           );
         } catch (err) {
           const status = (err as { statusCode?: number }).statusCode;
+          console.error('[Push] sendNotification error:', status, (err as Error)?.message);
           if (status === 404 || status === 410) {
             await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [r.endpoint]).catch(() => undefined);
           }
         }
       }),
     );
-  } catch {
-    // non-fatal
+  } catch (err) {
+    console.error('[Push] sendPushToUser error:', (err as Error)?.message);
   }
 }
