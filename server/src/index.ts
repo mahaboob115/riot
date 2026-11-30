@@ -12,6 +12,7 @@ import { registerAuthRoutes } from './auth.js';
 import { registerWs } from './ws.js';
 import { registerSocialRoutes } from './social.js';
 import { registerMediaRoutes } from './media.js';
+import { initPush, registerPushRoutes } from './push.js';
 
 const app = Fastify({
   logger: { level: 'info', redact: ['req.headers.authorization'] },
@@ -59,6 +60,7 @@ app.get('/privacy', async (_req, reply) => {
 
 registerAuthRoutes(app);
 registerSocialRoutes(app);
+registerPushRoutes(app);
 await registerMediaRoutes(app);
 registerWs(app);
 
@@ -74,4 +76,5 @@ if (existsSync(dist)) {
 }
 
 await migrate();
+await initPush();
 await app.listen({ port: config.port, host: config.host });

@@ -51,3 +51,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Persistent server key-value store (e.g., VAPID keys for Web Push)
+CREATE TABLE IF NOT EXISTS app_kv (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL
+);
+
+-- Mobile & desktop Web Push subscriptions
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint   TEXT PRIMARY KEY,
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

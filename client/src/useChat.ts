@@ -603,11 +603,14 @@ export function useChat(session: Session, onAuthFail: () => void) {
         }
         if (settingsRef.current.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || activeRef.current !== conv)) {
           const notifTitle = `Riot • ${label}`;
-          const notifOpts: NotificationOptions = {
+          const notifOpts: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
             body: preview,
             icon: '/icon-192.png',
             badge: '/icon-192.png',
             tag: `riot-${conv}`,
+            renotify: true,
+            silent: false,
+            vibrate: [200, 100, 200],
           };
           if ('serviceWorker' in navigator) {
             void navigator.serviceWorker.ready

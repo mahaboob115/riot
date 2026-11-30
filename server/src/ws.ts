@@ -5,6 +5,7 @@ import { pool } from './db.js';
 import { redis } from './redis.js';
 import { config } from './config.js';
 import { userIdFromToken } from './auth.js';
+import { sendPushToUser } from './push.js';
 
 const b64 = z.string().max(131072);
 const uuid = z.string().uuid();
@@ -147,7 +148,20 @@ export function registerWs(app: FastifyInstance): void {
         await redis.hsetnx(qKey(m.to), `${uid}:${m.id}`, JSON.stringify({ id: m.id, ...entry }));
         await redis.expire(qKey(m.to), config.queueTtlSec);
         reply({ t: 'sent', id: m.id });
-        push(m.to, { t: 'msg', id: m.id, ...entry });
+        const deliveredLive = push(m.to, { t: 'msg', id: m.id, ...entry });
+        if (!deliveredLive) {
+          void pool
+            .query('SELECT display_name, username FROM users WHERE id=$1', [uid])
+            .then(({ rows }) => {
+              const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
+              return sendPushToUser(m.to, {
+                title: `Riot • ${senderLabel}`,
+                body: 'New encrypted message',
+                tag: `riot-msg-${uid}`,
+              });
+            })
+            .catch(() => undefined);
+        }
         return;
       }
 

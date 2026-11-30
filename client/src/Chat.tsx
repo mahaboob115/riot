@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CallRecord, Contact, Group, Msg, PollData, Session, Settings, Story, TaskData } from './types';
 import { contactName } from './types';
 import { safetyNumber } from './crypto';
-import { reportUser } from './api';
+import { reportUser, subscribeWebPush } from './api';
 import { activeKey, MAX_GROUP, useChat } from './useChat';
 import { generateSmartReplies } from './ai';
 import { playMessageSent, ringtone } from './ringtone';
@@ -925,6 +925,12 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   );
+
+  useEffect(() => {
+    if (notifPerm === 'granted') {
+      void subscribeWebPush();
+    }
+  }, [notifPerm]);
 
   useEffect(() => {
     if (!chat.inAppNotif) return;
