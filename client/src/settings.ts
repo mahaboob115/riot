@@ -1,6 +1,6 @@
 import type { Settings } from './types';
 
-const DEFAULTS: Settings = { readReceipts: true, typing: true, notify: false, theme: 'emerald' };
+const DEFAULTS: Settings = { readReceipts: true, typing: true, notify: true, theme: 'emerald' };
 
 /** Load user settings with read receipts and typing indicators enabled by default (can be turned off in Settings). */
 export function loadSettings(userId: string): Settings {

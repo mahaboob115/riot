@@ -1,25 +1,26 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Vertical Spine -->
-    <path
-        android:fillColor="#10b981"
-        android:pathData="M36,28 L46,28 L46,80 L36,80 Z" />
-    
-    <!-- Top Curved Loop -->
-    <path
-        android:fillColor="#34d399"
-        android:pathData="M46,28 L62,28 C72,28 78,34 78,41 C78,48 72,54 62,54 L46,54 Z M46,36 L60,36 C64,36 68,38 68,41 C68,44 64,46 60,46 L46,46 Z" />
-
-    <!-- Diagonal Leg / Kick -->
-    <path
-        android:fillColor="#10b981"
-        android:pathData="M56,50 L72,78 L60,80 L48,54 Z" />
-
-    <!-- Cyan Security Dot -->
-    <path
-        android:fillColor="#06b6d4"
-        android:pathData="M60,41 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:scaleX="0.72" android:scaleY="0.72" android:pivotX="256" android:pivotY="256">
+        <path
+            android:pathData="M256,78 L396,124 C406,127 412,136 412,146 V254 C412,338 352,402 264,434 C259,436 253,436 248,434 C160,402 100,338 100,254 V146 C100,136 106,127 116,124 Z"
+            android:fillColor="#1810B981"
+            android:strokeColor="#10B981"
+            android:strokeWidth="16"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M174,164 H216 V348 H174 Z"
+            android:fillColor="#34D399" />
+        <path
+            android:pathData="M206,164 H282 C326,164 352,190 352,226 C352,262 326,288 282,288 H206 V250 H276 C298,250 310,240 310,226 C310,212 298,202 276,202 H206 Z"
+            android:fillColor="#10B981" />
+        <path
+            android:pathData="M262,276 L308,276 L358,348 H310 Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M242,216 H262 V236 H242 Z"
+            android:fillColor="#FFFFFF" />
+    </group>
 </vector>

@@ -97,7 +97,7 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint: string; on
 }
 
 function Ticks({ m, verified }: { m: Msg; verified: boolean }) {
-  if (!m.mine) return null;
+  if (!m.mine || m.call) return null;
   if (m.failed) return <span className="text-[10px] text-red-400 font-medium">Failed</span>;
   if (m.state === 'read') {
     return (
@@ -593,6 +593,7 @@ function VideoCallOverlay({
   isScreenSharing,
   onToggleScreenShare,
   senderName,
+  peerOnline,
 }: {
   callSession: ChatApi['callSession'];
   localStream: MediaStream | null;
@@ -603,6 +604,7 @@ function VideoCallOverlay({
   isScreenSharing: boolean;
   onToggleScreenShare: () => void;
   senderName: string;
+  peerOnline: boolean;
 }) {
   const [speakerOn, setSpeakerOn] = useState(true);
   const [elapsed, setElapsed] = useState(0);
@@ -631,6 +633,7 @@ function VideoCallOverlay({
   const isVideo = callSession.type === 'video';
 
   const callTimer = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+  const outgoingLabel = peerOnline ? 'Ringing…' : 'Calling…';
 
   return (
     <div className="fixed inset-0 z-50 h-[100dvh] bg-black/95 flex flex-col justify-between p-4 sm:p-6 pt-[max(1.25rem,env(safe-area-inset-top,1.25rem))] pb-[max(1.75rem,env(safe-area-inset-bottom,1.75rem))]">
@@ -639,7 +642,7 @@ function VideoCallOverlay({
           <h2 className="text-lg font-semibold">{senderName}</h2>
           <p className="text-sm text-emerald-400 font-medium">
             {callSession.status === 'outgoing_ringing'
-              ? 'Ringing…'
+              ? outgoingLabel
               : `${isVideo ? 'Video Call' : 'Voice Call'} • ${callTimer}`}
           </p>
         </div>
@@ -667,7 +670,7 @@ function VideoCallOverlay({
             {!remoteStream && (
               <div className="text-center text-neutral-400">
                 <Avatar name={senderName} />
-                <p className="mt-2 text-sm">{callSession.status === 'outgoing_ringing' ? 'Calling…' : 'Connecting video…'}</p>
+                <p className="mt-2 text-sm">{callSession.status === 'outgoing_ringing' ? outgoingLabel : 'Connecting video…'}</p>
               </div>
             )}
             {localStream && (
@@ -694,7 +697,7 @@ function VideoCallOverlay({
             </div>
             <p className="text-2xl font-bold text-white">{senderName}</p>
             <p className="text-sm text-neutral-400">
-              {callSession.status === 'outgoing_ringing' ? 'Ringing…' : `Connected • ${callTimer}`}
+              {callSession.status === 'outgoing_ringing' ? outgoingLabel : `Connected • ${callTimer}`}
             </p>
             <audio
               ref={(el) => {
@@ -919,6 +922,15 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chats' | 'groups' | 'stories'>('chats');
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+
+  useEffect(() => {
+    if (!chat.inAppNotif) return;
+    const t = window.setTimeout(() => chat.clearInAppNotif(), 4500);
+    return () => window.clearTimeout(t);
+  }, [chat.inAppNotif]);
 
   const bottom = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -927,16 +939,17 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const backupImportRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; start: number } | null>(null);
 
+  const callPeerOnline = callSession ? !!presence[callSession.peerId] : false;
   useEffect(() => {
     if (callSession?.status === 'incoming_ringing') {
       ringtone.start();
-    } else if (callSession?.status === 'outgoing_ringing') {
+    } else if (callSession?.status === 'outgoing_ringing' && callPeerOnline) {
       ringtone.startDialTone();
     } else {
       ringtone.stop();
     }
     return () => ringtone.stop();
-  }, [callSession?.status]);
+  }, [callSession?.status, callPeerOnline]);
 
   const g = active ? groups[active] : undefined;
   const c = active && !g ? contacts[active] : undefined;
@@ -1212,6 +1225,25 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
 
   return (
     <div className={`h-[100dvh] max-h-[100dvh] w-full flex overflow-hidden select-none ${themeClass}`}>
+      {/* In-App Floating Message Notification Banner */}
+      {chat.inAppNotif && (
+        <button
+          type="button"
+          onClick={() => {
+            chat.select(chat.inAppNotif!.convId);
+            chat.clearInAppNotif();
+          }}
+          className="fixed top-[max(0.75rem,env(safe-area-inset-top,0.75rem))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-sm rounded-2xl bg-neutral-900/95 border border-emerald-500/40 px-4 py-3 shadow-2xl backdrop-blur-md flex items-center gap-3 text-left cursor-pointer active:scale-[0.98] transition-transform"
+        >
+          <img src="/icon-192.png" alt="Riot" className="w-9 h-9 rounded-xl shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-emerald-400 truncate">{chat.inAppNotif.sender}</p>
+            <p className="text-xs text-neutral-200 truncate">{chat.inAppNotif.body}</p>
+          </div>
+          <span className="text-[10px] text-neutral-400 shrink-0">View</span>
+        </button>
+      )}
+
       {/* Video / Voice Call Overlay */}
       <VideoCallOverlay
         callSession={callSession}
@@ -1223,6 +1255,7 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
         isScreenSharing={chat.isScreenSharing}
         onToggleScreenShare={chat.toggleScreenShare}
         senderName={callSession ? senderName(callSession.peerId) : ''}
+        peerOnline={callPeerOnline}
       />
 
       {/* Incoming Call Ringing Modal */}
@@ -1271,6 +1304,29 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
           <button title="New group" className="w-9 h-9 inline-flex items-center justify-center rounded-xl hover:bg-neutral-800 text-neutral-300 hover:text-white leading-none cursor-pointer transition-colors" onClick={() => setModal('group')}>👥</button>
           <button title="Settings & Backup" className="w-9 h-9 inline-flex items-center justify-center rounded-xl hover:bg-neutral-800 text-neutral-300 hover:text-white leading-none cursor-pointer transition-colors" onClick={() => { setNameDraft(chat.displayName); setModal('settings'); }}>⚙</button>
         </div>
+
+        {/* One-tap Notification Permission Prompt */}
+        {notifPerm === 'default' && (
+          <div className="px-3 py-2 bg-emerald-950/50 border-b border-emerald-800/40 flex items-center justify-between gap-2 shrink-0">
+            <span className="text-xs text-emerald-200">🔔 Enable message notifications</span>
+            <button
+              type="button"
+              onClick={async () => {
+                if ('Notification' in window) {
+                  const res = await Notification.requestPermission();
+                  setNotifPerm(res);
+                  if (res === 'granted') {
+                    await chat.updateSettings({ notify: true });
+                    setToast('Notifications enabled! 🔔');
+                  }
+                }
+              }}
+              className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold cursor-pointer shrink-0"
+            >
+              Allow
+            </button>
+          </div>
+        )}
 
         {/* Desktop Stories Tray (always shown on desktop; on mobile shown inside Stories tab) */}
         <div className={`${mobileTab === 'stories' ? 'block' : 'hidden md:block'} p-3 border-b border-neutral-800 bg-neutral-900/40 shrink-0`}>

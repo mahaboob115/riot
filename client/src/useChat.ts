@@ -91,6 +91,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
 
   // Stories state
   const [stories, setStories] = useState<Record<string, Story[]>>({});
+  const [inAppNotif, setInAppNotif] = useState<{ id: string; convId: string; sender: string; body: string } | null>(null);
 
   const activeRef = useRef<string | null>(null);
   const settingsRef = useRef(settings);
@@ -588,8 +589,35 @@ export function useChat(session: Session, onAuthFail: () => void) {
         if (activeRef.current === null) open(conv);
         if (activeRef.current !== conv || document.hidden) setUnread((u) => ({ ...u, [conv]: (u[conv] ?? 0) + 1 }));
         playMessageReceived();
-        if (settingsRef.current.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification('Riot', { body: `New message from ${label}`, tag: 'riot-chat' });
+        const preview = p.text
+          ? p.text.slice(0, 120)
+          : p.media
+            ? p.media.kind === 'audio' ? '🎤 Voice message' : p.media.kind === 'image' ? '📷 Photo' : `📎 ${p.media.name}`
+            : p.poll
+              ? `📊 Poll: ${p.poll.question}`
+              : p.task
+                ? `📋 Checklist: ${p.task.title}`
+                : 'New encrypted message';
+        if (activeRef.current !== conv) {
+          setInAppNotif({ id: m.id ?? String(Date.now()), convId: conv, sender: label, body: preview });
+        }
+        if (settingsRef.current.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || activeRef.current !== conv)) {
+          const notifTitle = `Riot • ${label}`;
+          const notifOpts: NotificationOptions = {
+            body: preview,
+            icon: '/icon-192.png',
+            badge: '/icon-192.png',
+            tag: `riot-${conv}`,
+          };
+          if ('serviceWorker' in navigator) {
+            void navigator.serviceWorker.ready
+              .then((reg) => reg.showNotification(notifTitle, notifOpts))
+              .catch(() => {
+                try { new Notification(notifTitle, notifOpts); } catch { /* ignore */ }
+              });
+          } else {
+            try { new Notification(notifTitle, notifOpts); } catch { /* ignore */ }
+          }
         }
         if (p.media) void downloadMedia(p.media);
       } catch (decErr) {
@@ -1595,5 +1623,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
     votePoll, toggleTask,
     // Storage & Backup
     requestStoragePersistence, exportMyBackup, importMyBackup,
+    // In-app notification banner
+    inAppNotif, clearInAppNotif: () => setInAppNotif(null),
   };
 }
