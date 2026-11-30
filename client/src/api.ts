@@ -6,7 +6,7 @@ let token: string | null = sessionStorage.getItem('token');
 
 export const getApiBase = () => {
   if (typeof window !== 'undefined' && (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
-    return localStorage.getItem('riot_server_url') || 'https://192.168.0.6:5174';
+    return localStorage.getItem('riot_server_url') || 'https://riot-chat.onrender.com';
   }
   return '';
 };
