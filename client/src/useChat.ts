@@ -315,7 +315,25 @@ export function useChat(session: Session, onAuthFail: () => void) {
       const { ct, iv } = ephemeral
         ? await encryptPayload(await sessionKey(c), payload, `${user.id}>${peerId}`)
         : await encryptFor(c, payload);
-      ws.send(JSON.stringify(ephemeral ? { t: 'eph', to: peerId, ct, iv } : { t: 'send', id: crypto.randomUUID(), to: peerId, ct, iv }));
+      const callEvent =
+        ephemeral && payload.kind === 'call_signal'
+          ? payload.signal?.type === 'offer'
+            ? 'offer'
+            : payload.signal?.type === 'end' || payload.signal?.type === 'reject'
+              ? 'end'
+              : undefined
+          : undefined;
+      const callType =
+        ephemeral && payload.kind === 'call_signal' && payload.signal?.type === 'offer'
+          ? payload.signal.callType
+          : undefined;
+      ws.send(
+        JSON.stringify(
+          ephemeral
+            ? { t: 'eph', to: peerId, ct, iv, ...(callEvent ? { callEvent } : {}), ...(callType ? { callType } : {}) }
+            : { t: 'send', id: crypto.randomUUID(), to: peerId, ct, iv },
+        ),
+      );
     },
     [sessionKey, encryptFor, user.id, refreshPeer],
   );

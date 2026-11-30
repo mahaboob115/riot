@@ -1,4 +1,4 @@
-const CACHE = 'riot-shell-v5';
+const CACHE = 'riot-shell-v6';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -81,47 +81,120 @@ async function decryptPushPreview(senderPub, pCt, pIv) {
   return null;
 }
 
-// Background Web Push handler — decrypts E2EE preview locally on device and shows crisp Android badge + sender + message
+// Background Web Push handler:
+//  - kind === 'call': persistent incoming call notification with Accept & Decline buttons
+//  - kind === 'call_end': dismisses active call notification if caller hung up
+//  - default ('msg'): decrypts E2EE message locally & stacks multiple messages with Android expandable down-arrow
 self.addEventListener('push', (event) => {
-  let data = { title: 'New message', body: 'New message', tag: 'riot-msg' };
+  let data = { kind: 'msg', title: 'New message', body: 'New message', tag: 'riot-msg' };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {
     if (event.data) data.body = event.data.text();
   }
+
   event.waitUntil(
     (async () => {
+      const tag = data.tag || 'riot-msg';
+
+      // Dismiss call notification if caller ended/cancelled the call
+      if (data.kind === 'call_end') {
+        const openNotifs = await self.registration.getNotifications({ tag });
+        for (const n of openNotifs) n.close();
+        return;
+      }
+
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const isFocused = clients.some((c) => c.visibilityState === 'visible' && c.focused);
       if (isFocused) return;
 
+      // Incoming Voice / Video Call notification with Accept & Decline buttons
+      if (data.kind === 'call') {
+        return self.registration.showNotification(data.title || 'Incoming Call', {
+          body: data.body || '📞 Incoming Call…',
+          icon: '/icon-192.png',
+          badge: '/badge-96.png',
+          tag,
+          renotify: true,
+          requireInteraction: true,
+          silent: false,
+          vibrate: [500, 250, 500, 250, 500, 250, 500],
+          data: { kind: 'call', callerId: data.callerId, callType: data.callType },
+          actions: [
+            { action: 'accept', title: '✓ Accept' },
+            { action: 'decline', title: '✕ Decline' },
+          ],
+        });
+      }
+
+      // Normal message: decrypt locally & stack with previous unread notifications from same sender
       let bodyText = data.body || 'New message';
       if (data.pCt && data.pIv && data.senderPub) {
         const decrypted = await decryptPushPreview(data.senderPub, data.pCt, data.pIv);
         if (decrypted) bodyText = decrypted;
       }
 
-      return self.registration.showNotification(data.title || 'New message', {
-        body: bodyText,
+      const existing = await self.registration.getNotifications({ tag });
+      const prevLines = Array.isArray(existing[0]?.data?.lines) ? existing[0].data.lines : [];
+      const lines = [bodyText, ...prevLines].slice(0, 6);
+      const totalCount = (existing[0]?.data?.count || 0) + 1;
+
+      const senderName = data.title || 'New message';
+      const title = totalCount > 1 ? `${senderName} (${totalCount} messages)` : senderName;
+      // Latest message on top line so collapsed bar shows latest; extra lines trigger Android's expandable down arrow (⌄)
+      const body =
+        lines.length === 1
+          ? lines[0]
+          : `${lines[0]}\n${lines.slice(1).map((l) => `• ${l}`).join('\n')}`;
+
+      return self.registration.showNotification(title, {
+        body,
         icon: '/icon-192.png',
         badge: '/badge-96.png',
-        tag: data.tag || 'riot-msg',
+        tag,
         renotify: true,
         silent: false,
         vibrate: [250, 100, 250],
+        data: { kind: 'msg', lines, count: totalCount },
       });
     })(),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
+  const notifData = event.notification.data || {};
+  const action = event.action; // 'accept', 'decline', or '' (body tap)
   event.notification.close();
+
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    (async () => {
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+      if (notifData.kind === 'call' && notifData.callerId) {
+        const targetAction = action === 'decline' ? 'decline' : action === 'accept' ? 'accept' : 'open';
+        if (clients.length > 0) {
+          const client = clients[0];
+          client.postMessage({ type: 'call_action', action: targetAction, callerId: notifData.callerId });
+          if (targetAction !== 'decline' && 'focus' in client) return client.focus();
+          return;
+        }
+        if (targetAction === 'decline') {
+          // Open briefly with decline param so app sends encrypted reject signal & clears pending offer
+          if (self.clients.openWindow) {
+            return self.clients.openWindow(`/?callAction=decline&caller=${encodeURIComponent(notifData.callerId)}`);
+          }
+          return;
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(`/?callAction=${targetAction}&caller=${encodeURIComponent(notifData.callerId)}`);
+        }
+        return;
+      }
+
       for (const client of clients) {
         if ('focus' in client) return client.focus();
       }
       if (self.clients.openWindow) return self.clients.openWindow('/');
-    }),
+    })(),
   );
 });

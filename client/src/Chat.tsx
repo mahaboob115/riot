@@ -935,6 +935,41 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
     }
   }, [notifPerm]);
 
+  const pendingCallActionRef = useRef<{ action: string; callerId: string } | null>(null);
+
+  // Capture ?callAction=accept|decline&caller=... when opened from a background Call Notification
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('callAction');
+    const callerId = params.get('caller');
+    if (action && callerId) {
+      pendingCallActionRef.current = { action, callerId };
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    const onSwMsg = (ev: MessageEvent) => {
+      if (ev.data?.type === 'call_action' && ev.data.callerId) {
+        if (ev.data.action === 'accept') void chat.acceptCall();
+        else if (ev.data.action === 'decline') void chat.rejectCall();
+        else pendingCallActionRef.current = { action: ev.data.action, callerId: ev.data.callerId };
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMsg);
+      return () => navigator.serviceWorker.removeEventListener('message', onSwMsg);
+    }
+  }, [chat]);
+
+  // Auto-accept or auto-decline once flushed call offer arrives from server
+  useEffect(() => {
+    const pending = pendingCallActionRef.current;
+    if (!pending || callSession?.status !== 'incoming_ringing') return;
+    if (callSession.peerId === pending.callerId) {
+      pendingCallActionRef.current = null;
+      if (pending.action === 'accept') void chat.acceptCall();
+      else if (pending.action === 'decline') void chat.rejectCall();
+    }
+  }, [callSession, chat]);
+
   useEffect(() => {
     if (!chat.inAppNotif) return;
     const t = window.setTimeout(() => chat.clearInAppNotif(), 4500);

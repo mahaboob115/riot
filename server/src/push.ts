@@ -72,7 +72,17 @@ export function registerPushRoutes(app: FastifyInstance): void {
 
 export async function sendPushToUser(
   userId: string,
-  payload: { title: string; body: string; tag?: string; senderPub?: string; pCt?: string; pIv?: string },
+  payload: {
+    title: string;
+    body: string;
+    tag?: string;
+    kind?: 'msg' | 'call' | 'call_end';
+    callerId?: string;
+    callType?: 'audio' | 'video';
+    senderPub?: string;
+    pCt?: string;
+    pIv?: string;
+  },
 ): Promise<void> {
   if (!vapidPublicKey) return;
   try {

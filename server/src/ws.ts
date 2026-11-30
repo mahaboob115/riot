@@ -22,8 +22,15 @@ const frame = z.discriminatedUnion('t', [
     pIv: z.string().min(12).max(64).optional(),
   }),
   z.object({ t: z.literal('ack'), id: uuid, from: uuid }),
-  // Ephemeral (typing, call signaling): relayed only if the recipient is online, never stored.
-  z.object({ t: z.literal('eph'), to: uuid, ct: b64, iv: z.string().min(12).max(64) }),
+  // Ephemeral (typing, call signaling): relayed live; call offers are also cached 45s + pushed to wake closed apps.
+  z.object({
+    t: z.literal('eph'),
+    to: uuid,
+    ct: b64,
+    iv: z.string().min(12).max(64),
+    callEvent: z.enum(['offer', 'end']).optional(),
+    callType: z.enum(['audio', 'video']).optional(),
+  }),
   z.object({ t: z.literal('sub'), ids: z.array(uuid).max(200) }),
   z.object({ t: z.literal('set_presence'), on: z.boolean() }),
 ]);
@@ -101,7 +108,11 @@ export function registerWs(app: FastifyInstance): void {
     const reply = (m: unknown) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(m));
 
     async function flush(me: string) {
-      const [queued, receipts] = await Promise.all([redis.hgetall(qKey(me)), redis.hgetall(rKey(me))]);
+      const [queued, receipts, pendingCalls] = await Promise.all([
+        redis.hgetall(qKey(me)),
+        redis.hgetall(rKey(me)),
+        redis.hgetall(`pcall:${me}`),
+      ]);
       const items = Object.values(queued)
         .map((v) => JSON.parse(v) as Queued & { id: string })
         .sort((a, b) => a.ts - b.ts);
@@ -109,6 +120,18 @@ export function registerWs(app: FastifyInstance): void {
       for (const id of Object.keys(receipts)) {
         reply({ t: 'delivered', id });
         await redis.hdel(rKey(me), id);
+      }
+      const now = Date.now();
+      for (const [callerId, raw] of Object.entries(pendingCalls)) {
+        await redis.hdel(`pcall:${me}`, callerId);
+        try {
+          const c = JSON.parse(raw) as { from: string; ct: string; iv: string; ts: number };
+          if (now - c.ts < 45_000) {
+            reply({ t: 'eph', from: c.from, ct: c.ct, iv: c.iv });
+          }
+        } catch {
+          // ignore corrupted
+        }
       }
     }
 
@@ -176,7 +199,46 @@ export function registerWs(app: FastifyInstance): void {
       }
 
       if (m.t === 'eph') {
-        if (m.to === uid || !sockets.has(m.to) || (await isBlockedBy(m.to, uid))) return;
+        if (m.to === uid || (await isBlockedBy(m.to, uid))) return;
+
+        if (m.callEvent === 'offer') {
+          const callerId = uid;
+          // Cache encrypted offer for 45s so closed mobile apps receive it immediately when opened via Accept
+          await redis.hset(`pcall:${m.to}`, callerId, JSON.stringify({ from: callerId, ct: m.ct, iv: m.iv, ts: Date.now() }));
+          await redis.expire(`pcall:${m.to}`, 45);
+          if (sockets.has(m.to)) push(m.to, { t: 'eph', from: callerId, ct: m.ct, iv: m.iv });
+          void pool
+            .query('SELECT display_name, username FROM users WHERE id=$1', [callerId])
+            .then(({ rows }) => {
+              const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
+              const isVid = m.callType === 'video';
+              return sendPushToUser(m.to, {
+                kind: 'call',
+                callerId,
+                callType: m.callType ?? 'audio',
+                title: senderLabel,
+                body: isVid ? '📹 Incoming Video Call…' : '📞 Incoming Voice Call…',
+                tag: `riot-call-${callerId}`,
+              });
+            })
+            .catch(() => undefined);
+          return;
+        }
+
+        if (m.callEvent === 'end') {
+          await redis.hdel(`pcall:${m.to}`, uid).catch(() => undefined);
+          if (sockets.has(m.to)) push(m.to, { t: 'eph', from: uid, ct: m.ct, iv: m.iv });
+          void sendPushToUser(m.to, {
+            kind: 'call_end',
+            callerId: uid,
+            title: '',
+            body: '',
+            tag: `riot-call-${uid}`,
+          });
+          return;
+        }
+
+        if (!sockets.has(m.to)) return;
         push(m.to, { t: 'eph', from: uid, ct: m.ct, iv: m.iv });
         return;
       }
