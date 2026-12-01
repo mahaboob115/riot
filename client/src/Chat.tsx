@@ -969,30 +969,15 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   );
+  const [pushState, setPushState] = useState<string>('');
 
-  // Automatically enable push notifications on first tap (no need to open Settings!)
+  // Auto-subscribe push whenever permission is already granted
   useEffect(() => {
     if (notifPerm === 'granted') {
-      void subscribeWebPush();
-      return;
+      void subscribeWebPush().then((res) => {
+        setPushState(res.ok ? 'Active ✅' : (res.reason || 'Not subscribed'));
+      });
     }
-    if (notifPerm !== 'default' || typeof window === 'undefined' || !('Notification' in window)) return;
-    let requested = false;
-    const autoAsk = () => {
-      if (requested) return;
-      requested = true;
-      void Notification.requestPermission()
-        .then((p) => {
-          setNotifPerm(p);
-          if (p === 'granted') {
-            void chatRef.current.updateSettings({ notify: true });
-            void subscribeWebPush();
-          }
-        })
-        .catch(() => undefined);
-    };
-    window.addEventListener('pointerdown', autoAsk, { once: true, passive: true });
-    return () => window.removeEventListener('pointerdown', autoAsk);
   }, [notifPerm]);
 
   const chatRef = useRef(chat);
@@ -2488,8 +2473,28 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
             <Toggle label="Read receipts (Blue ticks)" hint="Show when messages are read in 1:1 chats." on={settings.readReceipts} onChange={(v) => void chat.updateSettings({ readReceipts: v })} />
             <Toggle label="Message notifications & sound" hint="Receive alerts with sound even when Riot is closed." on={settings.notify} onChange={(v) => {
               void chat.updateSettings({ notify: v });
-              if (v) void subscribeWebPush();
+              if (v) void subscribeWebPush().then((r) => setPushState(r.ok ? 'Active ✅' : (r.reason || 'Failed')));
             }} />
+            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-2.5 flex items-center justify-between gap-2 text-xs">
+              <span className={pushState.includes('✅') ? 'text-emerald-400 font-semibold' : 'text-amber-400'}>
+                Push: {pushState || (notifPerm === 'granted' ? 'Active ✅' : `Tap Enable`)}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if ('Notification' in window && Notification.permission !== 'granted') {
+                    const p = await Notification.requestPermission();
+                    setNotifPerm(p);
+                  }
+                  const res = await subscribeWebPush();
+                  setPushState(res.ok ? 'Active ✅' : (res.reason || 'Failed'));
+                  setToast(res.ok ? 'Notifications & push enabled! 🔔' : `Push: ${res.reason}`);
+                }}
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+              >
+                🔔 Enable / Sync
+              </button>
+            </div>
           </div>
 
           <div className="pt-2 border-t border-neutral-800 space-y-2">

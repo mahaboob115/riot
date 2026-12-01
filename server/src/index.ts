@@ -42,6 +42,18 @@ await app.register(helmet, {
 await app.register(rateLimit, { global: true, max: 120, timeWindow: '1 minute', redis });
 await app.register(websocket, { options: { maxPayload: config.maxFrameBytes } });
 
+app.addHook('onRequest', async (req, reply) => {
+  const origin = req.headers.origin;
+  if (origin && config.isAllowedOrigin(origin, req.headers.host)) {
+    reply.header('Access-Control-Allow-Origin', origin);
+    reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Allowed');
+    if (req.method === 'OPTIONS') {
+      return reply.code(204).send();
+    }
+  }
+});
+
 app.addHook('onSend', async (_req, reply) => {
   reply.header('Cache-Control', 'no-store');
 });
