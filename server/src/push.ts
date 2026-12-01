@@ -244,13 +244,18 @@ export async function sendPushToUser(
                 },
                 android: {
                   priority: 'high',
+                  ttl: isCall ? 45_000 : 3_600_000,
                   notification: {
                     channelId: isCall ? 'riot_calls' : 'riot_messages',
+                    icon: 'ic_stat_riot',
+                    color: '#10B981',
                     sound: 'default',
+                    defaultSound: true,
                     defaultVibrateTimings: true,
                     priority: 'max',
                     visibility: 'public',
-                    tag: payload.tag || 'riot-msg',
+                    // Only collapse calls by tag; leave normal messages untagged so Android rings on every message & stacks with down-arrow
+                    ...(isCall && payload.tag ? { tag: payload.tag } : {}),
                   },
                 },
               });
