@@ -1,4 +1,4 @@
-const CACHE = 'riot-shell-v7';
+const CACHE = 'riot-shell-v8';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -127,7 +127,23 @@ self.addEventListener('push', (event) => {
         });
       }
 
-      // Normal message: decrypt locally & stack with previous unread notifications from same sender
+      // Normal message: immediately send delivery receipt (double tick ✓✓) back to sender since phone is online!
+      if (data.msgId && data.senderId) {
+        try {
+          const sub = await self.registration.pushManager.getSubscription();
+          if (sub && sub.endpoint) {
+            void fetch('/api/msg/delivered', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ msgId: data.msgId, senderId: data.senderId, endpoint: sub.endpoint }),
+            }).catch(() => undefined);
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // Decrypt locally & stack with previous unread notifications from same sender
       let bodyText = data.body || 'New message';
       if (data.pCt && data.pIv && data.senderPub) {
         const decrypted = await decryptPushPreview(data.senderPub, data.pCt, data.pIv);

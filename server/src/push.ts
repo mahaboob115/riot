@@ -3,7 +3,7 @@ import * as webpush from 'web-push';
 import { z } from 'zod';
 import { pool } from './db.js';
 import { authenticate } from './auth.js';
-import { notifyCallDeclined } from './ws.js';
+import { notifyCallDeclined, notifyMsgDelivered } from './ws.js';
 
 let vapidPublicKey = '';
 
@@ -94,6 +94,22 @@ export function registerPushRoutes(app: FastifyInstance): void {
     await notifyCallDeclined(body.data.callerId, uid);
     return { ok: true };
   });
+
+  // Instant delivery receipt (double tick ✓✓) the moment recipient's phone receives the background push!
+  app.post('/api/msg/delivered', async (req, reply) => {
+    const body = z
+      .object({
+        msgId: z.string().uuid(),
+        senderId: z.string().uuid(),
+        endpoint: z.string().url().max(2048),
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid input' });
+    const { rows } = await pool.query('SELECT user_id FROM push_subscriptions WHERE endpoint = $1', [body.data.endpoint]);
+    if (!rows[0]) return reply.code(404).send({ error: 'unknown subscription' });
+    await notifyMsgDelivered(body.data.senderId, body.data.msgId);
+    return { ok: true };
+  });
 }
 
 export async function sendPushToUser(
@@ -103,6 +119,8 @@ export async function sendPushToUser(
     body: string;
     tag?: string;
     kind?: 'msg' | 'call' | 'call_end';
+    msgId?: string;
+    senderId?: string;
     callerId?: string;
     callType?: 'audio' | 'video';
     senderPub?: string;

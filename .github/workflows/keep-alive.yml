@@ -1,0 +1,13 @@
+name: Keep Riot Server Awake (24/7)
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Riot health endpoint
+        run: curl -fsS https://riot-chat.onrender.com/api/health

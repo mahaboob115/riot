@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Profiles & privacy settings
 ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '' CHECK (char_length(display_name) <= 40);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT 'Hey there! I am using Riot.' CHECK (char_length(bio) <= 140);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS show_presence BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS salt TEXT;

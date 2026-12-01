@@ -69,6 +69,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
   const [typing, setTyping] = useState<Record<string, number>>({});
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
   const [displayName, setDisplayName] = useState(user.displayName ?? '');
+  const [bio, setBio] = useState(user.bio ?? 'Hey there! I am using Riot.');
   const [visible, setVisible] = useState(!document.hidden);
   const [mediaStatus, setMediaStatus] = useState<Record<string, 'loading' | 'ready' | 'failed'>>({});
   const [uploading, setUploading] = useState(false);
@@ -286,13 +287,13 @@ export function useChat(session: Session, onAuthFail: () => void) {
       }
       let c = contactsRef.current[id];
       if (!c) {
-        c = { id, username: peer.username, displayName: peer.displayName, publicKey: peer.publicKey, keyChanged: false, verified: false, ttl: 0, implicit };
+        c = { id, username: peer.username, displayName: peer.displayName, bio: peer.bio, publicKey: peer.publicKey, keyChanged: false, verified: false, ttl: 0, implicit };
         putContact(c);
         return c;
       }
       let changed = false;
-      if ((c.displayName ?? '') !== (peer.displayName ?? '')) {
-        c = { ...c, displayName: peer.displayName };
+      if ((c.displayName ?? '') !== (peer.displayName ?? '') || (c.bio ?? '') !== (peer.bio ?? '')) {
+        c = { ...c, displayName: peer.displayName, bio: peer.bio };
         changed = true;
       }
       if (c.publicKey !== peer.publicKey && c.latestKey !== peer.publicKey) {
@@ -1536,18 +1537,18 @@ export function useChat(session: Session, onAuthFail: () => void) {
   }, [sendControl, recordCallInChat]);
 
   const toggleCallMute = useCallback(() => {
-    if (webrtcRef.current && callSession) {
+    if (webrtcRef.current && callSessionRef.current) {
       const isAud = webrtcRef.current.toggleAudio();
       setCallSession((cs) => (cs ? { ...cs, isMuted: !isAud } : null));
     }
-  }, [callSession]);
+  }, []);
 
   const toggleCallVideo = useCallback(() => {
-    if (webrtcRef.current && callSession) {
+    if (webrtcRef.current && callSessionRef.current) {
       const isVid = webrtcRef.current.toggleVideo();
       setCallSession((cs) => (cs ? { ...cs, isVideoEnabled: isVid } : null));
     }
-  }, [callSession]);
+  }, []);
 
   const switchCallCamera = useCallback(async () => {
     const updated = await webrtcRef.current?.switchCamera();
@@ -1655,9 +1656,10 @@ export function useChat(session: Session, onAuthFail: () => void) {
     if (!on) setPresence({});
   };
 
-  const saveProfile = async (name: string) => {
-    await setProfile(name);
+  const saveProfile = async (name: string, nextBio?: string) => {
+    await setProfile(name, nextBio);
     setDisplayName(name.trim());
+    if (nextBio !== undefined) setBio(nextBio.trim());
   };
 
   const setBlock = async (id: string, on: boolean) => {
@@ -1687,7 +1689,7 @@ export function useChat(session: Session, onAuthFail: () => void) {
   return {
     contacts, groups, messages, active, online, error, unread, uploading, mediaStatus,
     settings, updateSettings, myPresence, togglePresence, presence, lastSeen, typing,
-    blocked, setBlock, displayName, saveProfile, notifyTyping,
+    blocked, setBlock, displayName, bio, saveProfile, refreshPeer, notifyTyping,
     startChat, select, send, sendMedia, getMediaBlob, retryMedia: downloadMedia,
     createGroup, updateGroup, leaveGroup, setGroupTtl,
     setTtl, setVerified, acceptNewKey,

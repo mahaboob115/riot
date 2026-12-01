@@ -197,11 +197,16 @@ export const lookupUser = (username: string) => req<User>('GET', `/users/${encod
 export const lookupPeer = (id: string) => req<User>('GET', `/peers/${encodeURIComponent(id)}`);
 export const getToken = () => token;
 
-export async function setProfile(displayName: string) {
-  await req('PUT', '/profile', { displayName });
+export async function setProfile(displayName: string, bio?: string) {
+  await req('PUT', '/profile', bio !== undefined ? { displayName, bio } : { displayName });
   const u = localStorage.getItem('riot_user') ?? sessionStorage.getItem('user');
   if (u) {
-    const updated = JSON.stringify({ ...JSON.parse(u), displayName: displayName.trim() });
+    const parsed = JSON.parse(u) as User;
+    const updated = JSON.stringify({
+      ...parsed,
+      displayName: displayName.trim(),
+      ...(bio !== undefined ? { bio: bio.trim() } : {}),
+    });
     localStorage.setItem('riot_user', updated);
     sessionStorage.setItem('user', updated);
   }

@@ -11,9 +11,18 @@ export function registerSocialRoutes(app: FastifyInstance): void {
   app.put('/api/profile', { config: LIMIT(10) }, async (req, reply) => {
     const uid = await authenticate(req, reply);
     if (!uid) return;
-    const body = z.object({ displayName: z.string().trim().max(40) }).safeParse(req.body);
+    const body = z
+      .object({
+        displayName: z.string().trim().max(40),
+        bio: z.string().trim().max(140).optional(),
+      })
+      .safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'invalid input' });
-    await pool.query('UPDATE users SET display_name=$1 WHERE id=$2', [body.data.displayName, uid]);
+    if (body.data.bio !== undefined) {
+      await pool.query('UPDATE users SET display_name=$1, bio=$2 WHERE id=$3', [body.data.displayName, body.data.bio, uid]);
+    } else {
+      await pool.query('UPDATE users SET display_name=$1 WHERE id=$2', [body.data.displayName, uid]);
+    }
     return { ok: true };
   });
 

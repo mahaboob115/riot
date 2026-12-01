@@ -42,6 +42,13 @@ export async function notifyCallDeclined(callerId: string, declinerId: string): 
   await redis.del(`pcall_ice:${declinerId}:${callerId}`).catch(() => undefined);
   push(callerId, { t: 'call_declined', from: declinerId });
 }
+
+export async function notifyMsgDelivered(senderId: string, msgId: string): Promise<void> {
+  if (!push(senderId, { t: 'delivered', id: msgId })) {
+    await redis.hset(rKey(senderId), msgId, '1').catch(() => undefined);
+    await redis.expire(rKey(senderId), config.queueTtlSec).catch(() => undefined);
+  }
+}
 /** Connected user -> has opted in to sharing/seeing online status. */
 const presenceOn = new Map<string, boolean>();
 const watchers = new Map<string, Set<string>>(); // watched -> watchers
@@ -209,6 +216,8 @@ export function registerWs(app: FastifyInstance): void {
               const senderLabel = rows[0]?.display_name || (rows[0]?.username ? `@${rows[0].username}` : 'Someone');
               return sendPushToUser(m.to, {
                 kind: 'msg',
+                msgId: m.id,
+                senderId,
                 title: senderLabel,
                 body: 'New message',
                 tag: `riot-msg-${senderId}`,

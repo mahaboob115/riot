@@ -105,7 +105,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       .safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'invalid input' });
     const { rows } = await pool.query(
-      'SELECT id, username, password_hash, public_key, display_name, salt, encrypted_keys FROM users WHERE username=$1',
+      'SELECT id, username, password_hash, public_key, display_name, bio, salt, encrypted_keys FROM users WHERE username=$1',
       [body.data.username],
     );
     const row = rows[0];
@@ -114,7 +114,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     const token = await createSession(row.id);
     return {
       token,
-      user: { id: row.id, username: row.username, publicKey: row.public_key, displayName: row.display_name },
+      user: { id: row.id, username: row.username, publicKey: row.public_key, displayName: row.display_name, bio: row.bio },
       salt: row.salt ?? undefined,
       encryptedKeys: row.encrypted_keys ?? undefined,
     };
@@ -209,9 +209,9 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     if (!uid) return;
     const p = usernameSchema.safeParse((req.params as { username: string }).username);
     if (!p.success) return reply.code(404).send({ error: 'not found' });
-    const { rows } = await pool.query('SELECT id, username, public_key, display_name FROM users WHERE username=$1', [p.data]);
+    const { rows } = await pool.query('SELECT id, username, public_key, display_name, bio FROM users WHERE username=$1', [p.data]);
     if (!rows[0]) return reply.code(404).send({ error: 'not found' });
-    return { id: rows[0].id, username: rows[0].username, publicKey: rows[0].public_key, displayName: rows[0].display_name };
+    return { id: rows[0].id, username: rows[0].username, publicKey: rows[0].public_key, displayName: rows[0].display_name, bio: rows[0].bio };
   });
 
   /** Resolve a sender's UUID (unguessable) to their current public key. */
@@ -220,8 +220,8 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     if (!uid) return;
     const p = z.string().uuid().safeParse((req.params as { id: string }).id);
     if (!p.success) return reply.code(404).send({ error: 'not found' });
-    const { rows } = await pool.query('SELECT id, username, public_key, display_name FROM users WHERE id=$1', [p.data]);
+    const { rows } = await pool.query('SELECT id, username, public_key, display_name, bio FROM users WHERE id=$1', [p.data]);
     if (!rows[0]) return reply.code(404).send({ error: 'not found' });
-    return { id: rows[0].id, username: rows[0].username, publicKey: rows[0].public_key, displayName: rows[0].display_name };
+    return { id: rows[0].id, username: rows[0].username, publicKey: rows[0].public_key, displayName: rows[0].display_name, bio: rows[0].bio };
   });
 }

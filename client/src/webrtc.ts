@@ -184,31 +184,42 @@ export class WebRTCManager {
 
   async switchCamera(): Promise<MediaStream | null> {
     const nextMode: 'user' | 'environment' = this.facingMode === 'user' ? 'environment' : 'user';
+    // On Android, stop the old video track FIRST so the camera hardware is released before opening the other lens
+    if (this.localStream) {
+      for (const old of this.localStream.getVideoTracks()) {
+        old.stop();
+        this.localStream.removeTrack(old);
+      }
+    }
+    let newStream: MediaStream | null = null;
     try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: nextMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: nextMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
-      const newTrack = newStream.getVideoTracks()[0];
-      if (!newTrack) return null;
-      this.facingMode = nextMode;
-      if (this.pc) {
-        const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
-        if (sender) await sender.replaceTrack(newTrack);
-      }
-      if (this.localStream) {
-        for (const old of this.localStream.getVideoTracks()) {
-          old.stop();
-          this.localStream.removeTrack(old);
-        }
-        this.localStream.addTrack(newTrack);
-        return new MediaStream(this.localStream.getTracks());
-      }
-      this.localStream = newStream;
-      return newStream;
     } catch {
-      return null;
+      try {
+        newStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: nextMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      } catch {
+        return null;
+      }
     }
+    const newTrack = newStream.getVideoTracks()[0];
+    if (!newTrack) return null;
+    this.facingMode = nextMode;
+    if (this.pc) {
+      const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video' || !s.track);
+      if (sender) await sender.replaceTrack(newTrack).catch(() => undefined);
+    }
+    if (this.localStream) {
+      this.localStream.addTrack(newTrack);
+      return new MediaStream(this.localStream.getTracks());
+    }
+    this.localStream = newStream;
+    return newStream;
   }
 
   async startScreenShare(): Promise<MediaStream | null> {
@@ -249,23 +260,25 @@ export class WebRTCManager {
   }
 
   toggleAudio(enabled?: boolean): boolean {
-    if (!this.localStream) return false;
-    const track = this.localStream.getAudioTracks()[0];
-    if (track) {
-      track.enabled = enabled !== undefined ? enabled : !track.enabled;
-      return track.enabled;
-    }
-    return false;
+    const localTrack = this.localStream?.getAudioTracks()[0];
+    const senderTrack = this.pc?.getSenders().find((s) => s.track?.kind === 'audio')?.track ?? null;
+    const target = senderTrack || localTrack;
+    if (!target) return false;
+    const next = enabled !== undefined ? enabled : !target.enabled;
+    if (localTrack) localTrack.enabled = next;
+    if (senderTrack) senderTrack.enabled = next;
+    return next;
   }
 
   toggleVideo(enabled?: boolean): boolean {
-    if (!this.localStream) return false;
-    const track = this.localStream.getVideoTracks()[0];
-    if (track) {
-      track.enabled = enabled !== undefined ? enabled : !track.enabled;
-      return track.enabled;
-    }
-    return false;
+    const localTrack = this.localStream?.getVideoTracks()[0];
+    const senderTrack = this.pc?.getSenders().find((s) => s.track?.kind === 'video')?.track ?? null;
+    const target = senderTrack || localTrack;
+    if (!target) return false;
+    const next = enabled !== undefined ? enabled : !target.enabled;
+    if (localTrack) localTrack.enabled = next;
+    if (senderTrack) senderTrack.enabled = next;
+    return next;
   }
 
   stopLocalMedia(): void {

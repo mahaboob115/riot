@@ -72,11 +72,11 @@ function formatLastSeen(ts?: number): string {
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 bg-black/70 grid place-items-center p-4 z-50 backdrop-blur-xs" onClick={onClose}>
-      <div className="w-full max-w-md rounded-xl bg-neutral-900 border border-neutral-800 p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex justify-between items-center">
+    <div className="fixed inset-0 bg-black/75 grid place-items-center p-4 z-50 backdrop-blur-xs" onClick={onClose}>
+      <div className="w-full max-w-md max-h-[86dvh] overflow-y-auto rounded-2xl bg-neutral-900 border border-neutral-800 p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-between items-center sticky top-0 bg-neutral-900 pb-1 z-10">
           <h2 className="font-semibold text-neutral-100">{title}</h2>
-          <button onClick={onClose} className="text-neutral-400 hover:text-neutral-200 text-lg">✕</button>
+          <button onClick={onClose} className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 text-lg cursor-pointer">✕</button>
         </div>
         {children}
       </div>
@@ -928,8 +928,9 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [draft, setDraft] = useState('');
   const [showInfo, setShowInfo] = useState(false);
   const [banner, setBanner] = useState(note);
-  const [modal, setModal] = useState<null | 'settings' | 'report' | 'group' | 'story_create' | 'story_view' | 'poll' | 'task'>(null);
+  const [modal, setModal] = useState<null | 'settings' | 'report' | 'group' | 'story_create' | 'story_view' | 'poll' | 'task' | 'contact_profile'>(null);
   const [nameDraft, setNameDraft] = useState(chat.displayName);
+  const [bioDraft, setBioDraft] = useState(chat.bio);
   const [reason, setReason] = useState('spam');
   const [details, setDetails] = useState('');
   const [attach, setAttach] = useState(false);
@@ -968,14 +969,30 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   );
-  const [pushState, setPushState] = useState<string>('');
 
+  // Automatically enable push notifications on first tap (no need to open Settings!)
   useEffect(() => {
     if (notifPerm === 'granted') {
-      void subscribeWebPush().then((res) => {
-        setPushState(res.ok ? 'Active ✅' : (res.reason || 'Not subscribed'));
-      });
+      void subscribeWebPush();
+      return;
     }
+    if (notifPerm !== 'default' || typeof window === 'undefined' || !('Notification' in window)) return;
+    let requested = false;
+    const autoAsk = () => {
+      if (requested) return;
+      requested = true;
+      void Notification.requestPermission()
+        .then((p) => {
+          setNotifPerm(p);
+          if (p === 'granted') {
+            void chatRef.current.updateSettings({ notify: true });
+            void subscribeWebPush();
+          }
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener('pointerdown', autoAsk, { once: true, passive: true });
+    return () => window.removeEventListener('pointerdown', autoAsk);
   }, [notifPerm]);
 
   const chatRef = useRef(chat);
@@ -1682,30 +1699,40 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
                 >
                   ←
                 </button>
-                <Avatar name={g ? g.name : contactName(c!)} group={!!g} online={c ? presence[c.id] : false} />
-                <div className="min-w-0">
-                  <p
-                    className={`font-medium truncate text-neutral-100 ${g ? 'cursor-pointer hover:text-emerald-400' : ''}`}
-                    title={g ? 'Group info' : ''}
-                    onClick={() => g && setShowInfo((s) => !s)}
-                  >
-                    {g ? g.name : contactName(c!)} {c?.displayName && <span className="text-xs text-neutral-500">@{c.username}</span>}
-                  </p>
-                  <p className="text-xs text-neutral-400">
-                    {g ? (
-                      `${g.members.length} members`
-                    ) : typing[c!.id] ? (
-                      <span className="text-emerald-400 font-medium">typing…</span>
-                    ) : presence[c!.id] ? (
-                      <span className="text-emerald-400 font-medium flex items-center gap-1.5">
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        online
-                      </span>
-                    ) : (
-                      <span className="text-neutral-400">{formatLastSeen(lastSeen[c!.id])}</span>
-                    )}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (g) {
+                      setShowInfo((s) => !s);
+                    } else if (c) {
+                      void chat.refreshPeer(c.id).catch(() => undefined);
+                      setModal('contact_profile');
+                    }
+                  }}
+                  className="flex items-center gap-2 sm:gap-3 min-w-0 text-left cursor-pointer group"
+                  title={g ? 'Group info' : 'View contact profile'}
+                >
+                  <Avatar name={g ? g.name : contactName(c!)} group={!!g} online={c ? presence[c.id] : false} />
+                  <div className="min-w-0">
+                    <p className="font-medium truncate text-neutral-100 group-hover:text-emerald-300 transition-colors">
+                      {g ? g.name : contactName(c!)} {c?.displayName && <span className="text-xs text-neutral-500">@{c.username}</span>}
+                    </p>
+                    <p className="text-xs text-neutral-400">
+                      {g ? (
+                        `${g.members.length} members`
+                      ) : typing[c!.id] ? (
+                        <span className="text-emerald-400 font-medium">typing…</span>
+                      ) : presence[c!.id] ? (
+                        <span className="text-emerald-400 font-medium flex items-center gap-1.5">
+                          <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          online
+                        </span>
+                      ) : (
+                        <span className="text-neutral-400">{formatLastSeen(lastSeen[c!.id])}</span>
+                      )}
+                    </p>
+                  </div>
+                </button>
               </div>
               <div className="flex items-center gap-1 sm:gap-2 text-xs text-neutral-400 shrink-0 relative">
                 {c && (
@@ -2097,24 +2124,6 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
               <div ref={bottom} />
             </div>
 
-            {/* Smart Replies Pills */}
-            {smartReplies.length > 0 && !isBlocked && (
-              <div className="px-3 py-1.5 bg-neutral-900/30 flex gap-2 overflow-x-auto border-t border-neutral-900">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wide self-center shrink-0">Smart:</span>
-                {smartReplies.map((r, i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      if (active) void chat.send(active, r);
-                    }}
-                    className="text-xs px-2.5 py-1 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700/60 whitespace-nowrap"
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {/* Input Bar */}
             {isBlocked ? (
               <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0.75rem))] border-t border-neutral-800 text-sm text-neutral-400 flex items-center justify-between bg-neutral-900/40 shrink-0">
@@ -2439,60 +2448,48 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
         </Modal>
       )}
 
-      {/* Settings & Backup Modal */}
+      {/* Settings & Profile Modal */}
       {modal === 'settings' && (
-        <Modal title="Settings & Privacy" onClose={() => setModal(null)}>
-          <div className="space-y-1">
-            <label className="text-xs text-neutral-400">Display name</label>
-            <div className="flex gap-2">
+        <Modal title="Settings & Profile" onClose={() => setModal(null)}>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label className="text-xs text-neutral-400">Display Name</label>
               <input className={field} value={nameDraft} maxLength={40} placeholder={`@${session.user.username}`} onChange={(e) => setNameDraft(e.target.value)} />
-              <button className="rounded-md bg-emerald-600 px-3 text-sm hover:bg-emerald-500 text-white font-medium" onClick={() => void chat.saveProfile(nameDraft).then(() => setToast('Profile saved')).catch((e: Error) => setToast(e.message))}>Save</button>
             </div>
+            <div className="space-y-1.5">
+              <label className="text-xs text-neutral-400">About / Tagline</label>
+              <input className={field} value={bioDraft} maxLength={140} placeholder="Hey there! I am using Riot." onChange={(e) => setBioDraft(e.target.value)} />
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {['Hey there! I am using Riot.', 'Available', 'Busy', 'At work', 'In a meeting'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setBioDraft(preset)}
+                    className="text-[10px] px-2 py-0.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-300 cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer shadow-sm"
+              onClick={() => void chat.saveProfile(nameDraft, bioDraft).then(() => setToast('Profile & tagline saved ✅')).catch((e: Error) => setToast(e.message))}
+            >
+              Save Profile
+            </button>
           </div>
-          <div className="space-y-3 pt-2">
-            <Toggle label="Online status" hint="Show when you're online, and see when contacts are." on={chat.myPresence} onChange={chat.togglePresence} />
-            <Toggle label="Typing indicators" hint="Sent end-to-end encrypted, never stored." on={settings.typing} onChange={(v) => void chat.updateSettings({ typing: v })} />
-            <Toggle label="Read receipts" hint="Sent end-to-end encrypted. 1:1 chats only." on={settings.readReceipts} onChange={(v) => void chat.updateSettings({ readReceipts: v })} />
-            <Toggle label="Message notifications" hint="Alert with sound even when app is closed." on={settings.notify} onChange={(v) => void chat.updateSettings({ notify: v })} />
-            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-neutral-400">Background Push:</span>
-                <span className={pushState.includes('✅') ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-medium'}>
-                  {pushState || (notifPerm === 'granted' ? 'Checking…' : `Permission: ${notifPerm}`)}
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if ('Notification' in window && Notification.permission !== 'granted') {
-                      const p = await Notification.requestPermission();
-                      setNotifPerm(p);
-                    }
-                    const res = await subscribeWebPush();
-                    setPushState(res.ok ? 'Active ✅' : (res.reason || 'Failed'));
-                    setToast(res.ok ? 'Background push enabled! 🔔' : `Push error: ${res.reason}`);
-                  }}
-                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-                >
-                  🔔 Enable / Sync Push
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await sendTestPush();
-                      setToast('Test push scheduled — minimize app now! Fires in 4s 🔔');
-                    } catch {
-                      setToast('Could not schedule test push');
-                    }
-                  }}
-                  className="py-1.5 px-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-medium cursor-pointer"
-                >
-                  🧪 Test (4s)
-                </button>
-              </div>
-            </div>
+
+          <div className="space-y-3 pt-2 border-t border-neutral-800">
+            <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Privacy & Notifications</p>
+            <Toggle label="Online & Last Seen" hint="Show when you're online, and see when contacts are." on={chat.myPresence} onChange={chat.togglePresence} />
+            <Toggle label="Typing indicators" hint="Show when you are typing a message." on={settings.typing} onChange={(v) => void chat.updateSettings({ typing: v })} />
+            <Toggle label="Read receipts (Blue ticks)" hint="Show when messages are read in 1:1 chats." on={settings.readReceipts} onChange={(v) => void chat.updateSettings({ readReceipts: v })} />
+            <Toggle label="Message notifications & sound" hint="Receive alerts with sound even when Riot is closed." on={settings.notify} onChange={(v) => {
+              void chat.updateSettings({ notify: v });
+              if (v) void subscribeWebPush();
+            }} />
           </div>
 
           <div className="pt-2 border-t border-neutral-800 space-y-2">
@@ -2521,32 +2518,146 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
             </div>
           </div>
 
-          <div className="pt-2 border-t border-neutral-800 space-y-2">
-            <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Data & Persistence</p>
-            <div className="flex gap-2">
-              <button
-                className="flex-1 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-200"
-                onClick={() => void chat.requestStoragePersistence().then((ok) => setToast(ok ? 'Persistent storage enabled! ✅' : 'Storage persistence active or denied.'))}
-              >
-                🔒 Request Persistent Storage
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <button className="flex-1 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-200" onClick={handleBackupExport}>
-                📥 Export Encrypted Backup
-              </button>
-              <input ref={backupImportRef} type="file" accept=".secbackup,.txt" className="hidden" onChange={handleBackupImport} />
-              <button className="flex-1 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-200" onClick={() => backupImportRef.current?.click()}>
-                📤 Restore Backup
-              </button>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-neutral-800 flex justify-between items-center">
-            <button className="text-sm text-neutral-400 hover:text-neutral-200" onClick={onLogout}>Log out</button>
+          <div className="pt-3 border-t border-neutral-800 flex justify-between items-center">
+            <span className="text-[11px] text-neutral-500">Logged in as @{session.user.username}</span>
+            <button className="px-3.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/30 text-xs font-semibold text-red-400 cursor-pointer" onClick={onLogout}>Log out</button>
           </div>
         </Modal>
       )}
+
+      {/* WhatsApp-style Opposite User Profile Modal */}
+      {modal === 'contact_profile' && c && (() => {
+        const sharedMedia = thread.filter((m) => m.media);
+        const sharedLinks = thread
+          .filter((m) => m.text && URL_REGEX.test(m.text))
+          .flatMap((m) => m.text.match(URL_REGEX) || []);
+        return (
+          <Modal title="Contact Info" onClose={() => setModal(null)}>
+            {/* Profile Hero */}
+            <div className="flex flex-col items-center text-center space-y-2 pb-2">
+              <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-emerald-600/40 to-teal-500/30 border-2 border-emerald-500/50 grid place-items-center text-3xl font-bold uppercase text-white shadow-xl">
+                {contactName(c).replace('@', '').charAt(0)}
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white">{contactName(c)}</h3>
+                <p className="text-xs text-neutral-400">@{c.username}</p>
+                <p className="text-xs mt-1">
+                  {presence[c.id] ? (
+                    <span className="text-emerald-400 font-medium">● online</span>
+                  ) : (
+                    <span className="text-neutral-500">{formatLastSeen(lastSeen[c.id])}</span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Action Buttons */}
+            <div className="grid grid-cols-4 gap-2 py-2 border-y border-neutral-800">
+              <button
+                type="button"
+                onClick={() => { setModal(null); void chat.startCall(c.id, 'audio'); }}
+                className="flex flex-col items-center gap-1 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-xs text-neutral-200 cursor-pointer"
+              >
+                <span className="text-lg">📞</span>
+                <span>Audio</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setModal(null); void chat.startCall(c.id, 'video'); }}
+                className="flex flex-col items-center gap-1 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-xs text-neutral-200 cursor-pointer"
+              >
+                <span className="text-lg">📹</span>
+                <span>Video</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setModal(null); setShowInChatSearch(true); }}
+                className="flex flex-col items-center gap-1 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-xs text-neutral-200 cursor-pointer"
+              >
+                <span className="text-lg">🔍</span>
+                <span>Search</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { void chat.setBlock(c.id, !isBlocked); setModal(null); }}
+                className="flex flex-col items-center gap-1 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-xs text-red-400 cursor-pointer"
+              >
+                <span className="text-lg">🚫</span>
+                <span>{isBlocked ? 'Unblock' : 'Block'}</span>
+              </button>
+            </div>
+
+            {/* About / Tagline */}
+            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-3 space-y-1">
+              <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">About</p>
+              <p className="text-sm text-neutral-100">{c.bio || 'Hey there! I am using Riot.'}</p>
+            </div>
+
+            {/* Shared Media, Docs & Links */}
+            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-3 space-y-2">
+              <div className="flex justify-between items-center">
+                <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">Media, Links & Docs</p>
+                <span className="text-[11px] text-emerald-400 font-semibold">{sharedMedia.length + sharedLinks.length}</span>
+              </div>
+              {sharedMedia.length === 0 && sharedLinks.length === 0 ? (
+                <p className="text-xs text-neutral-500">No photos, files, or links shared yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                  {sharedMedia.slice(-6).reverse().map((m) => (
+                    <div key={m.id} className="flex items-center gap-2 text-xs text-neutral-200 bg-neutral-900 rounded-lg px-2.5 py-1.5">
+                      <span>{m.media?.kind === 'image' ? '🖼️' : m.media?.kind === 'audio' ? '🎤' : '📎'}</span>
+                      <span className="truncate flex-1">{m.media?.name || 'Media'}</span>
+                      <span className="text-[10px] text-neutral-500 shrink-0">{new Date(m.ts).toLocaleDateString()}</span>
+                    </div>
+                  ))}
+                  {sharedLinks.slice(-4).reverse().map((url, idx) => (
+                    <a
+                      key={idx}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 text-xs text-emerald-400 hover:underline bg-neutral-900 rounded-lg px-2.5 py-1.5 truncate"
+                    >
+                      <span>🔗</span>
+                      <span className="truncate">{url}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Disappearing Messages & E2EE Verification */}
+            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-neutral-300 font-medium">⏳ Disappearing messages</span>
+                <select
+                  className="rounded-lg bg-neutral-900 border border-neutral-700 px-2 py-1 text-xs text-neutral-100 outline-none"
+                  value={c.ttl}
+                  onChange={(e) => chat.setTtl(c.id, Number(e.target.value))}
+                >
+                  <option value={0}>Off</option>
+                  <option value={60}>1 minute</option>
+                  <option value={3600}>1 hour</option>
+                  <option value={86400}>24 hours</option>
+                  <option value={604800}>7 days</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-neutral-800">
+                <span className="text-neutral-300">🔒 End-to-End Encrypted</span>
+                <button
+                  type="button"
+                  onClick={() => chat.setVerified(c.id, !c.verified)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    c.verified ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                  }`}
+                >
+                  {c.verified ? '✅ Verified' : 'Mark Verified'}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Report Modal */}
       {modal === 'report' && c && (

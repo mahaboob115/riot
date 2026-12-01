@@ -3,12 +3,14 @@ export interface User {
   username: string;
   publicKey: string;
   displayName?: string;
+  bio?: string;
 }
 
 export interface Contact {
   id: string;
   username: string;
   displayName?: string;
+  bio?: string;
   /** Pinned public key (trust on first use). */
   publicKey: string;
   /** Key the server currently reports, if it differs from the pinned one. */
