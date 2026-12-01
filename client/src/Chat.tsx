@@ -971,9 +971,10 @@ export default function Chat({ session, note, onLogout }: { session: Session; no
   );
   const [pushState, setPushState] = useState<string>('');
 
-  // Auto-subscribe push whenever permission is already granted
+  // Auto-subscribe push on native Android APK immediately, and on web whenever permission is granted
   useEffect(() => {
-    if (notifPerm === 'granted') {
+    const isNative = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+    if (isNative || notifPerm === 'granted') {
       void subscribeWebPush().then((res) => {
         setPushState(res.ok ? 'Active ✅' : (res.reason || 'Not subscribed'));
       });

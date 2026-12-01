@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
 import type { Session, User } from './types';
 import { decryptKeyBundle, deriveVaultKey, encryptKeyBundle, generateIdentity } from './crypto';
 import { getVault, loadIdentity, saveIdentity, setVault } from './keystore';
@@ -175,6 +177,11 @@ export async function restore(): Promise<Session | null> {
 
 export async function logout() {
   try {
+    const fcmTok = localStorage.getItem('riot_fcm_token');
+    if (fcmTok) {
+      await req('POST', '/push/fcm/remove', { token: fcmTok }).catch(() => undefined);
+      localStorage.removeItem('riot_fcm_token');
+    }
     if ('serviceWorker' in navigator && 'PushManager' in window) {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
@@ -246,7 +253,68 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+let nativePushListenersAdded = false;
+
+async function subscribeNativeFcm(): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    await PushNotifications.createChannel({
+      id: 'riot_messages',
+      name: 'Messages',
+      description: 'Incoming encrypted chat messages',
+      importance: 5,
+      visibility: 1,
+      sound: 'default',
+      vibration: true,
+      lights: true,
+    }).catch(() => undefined);
+
+    await PushNotifications.createChannel({
+      id: 'riot_calls',
+      name: 'Incoming Calls',
+      description: 'Incoming voice and video calls',
+      importance: 5,
+      visibility: 1,
+      sound: 'default',
+      vibration: true,
+      lights: true,
+    }).catch(() => undefined);
+
+    let perm = await PushNotifications.checkPermissions();
+    if (perm.receive !== 'granted') {
+      perm = await PushNotifications.requestPermissions();
+    }
+    if (perm.receive !== 'granted') {
+      return { ok: false, reason: 'Android notification permission denied' };
+    }
+
+    if (!nativePushListenersAdded) {
+      nativePushListenersAdded = true;
+      await PushNotifications.addListener('registration', (t) => {
+        if (t?.value) {
+          localStorage.setItem('riot_fcm_token', t.value);
+          void req('POST', '/push/fcm', { token: t.value }).catch(() => undefined);
+        }
+      });
+      await PushNotifications.addListener('registrationError', (err) => {
+        console.error('FCM registration error:', err);
+      });
+    }
+
+    await PushNotifications.register();
+    const cached = localStorage.getItem('riot_fcm_token');
+    if (cached) {
+      await req('POST', '/push/fcm', { token: cached }).catch(() => undefined);
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'Native FCM init failed' };
+  }
+}
+
 export async function subscribeWebPush(): Promise<{ ok: boolean; reason?: string }> {
+  if (Capacitor.isNativePlatform()) {
+    return subscribeNativeFcm();
+  }
   try {
     if (!('serviceWorker' in navigator)) return { ok: false, reason: 'Service Worker not supported' };
     if (!('PushManager' in window)) return { ok: false, reason: 'Push not supported in this browser (open in Chrome → Install app)' };

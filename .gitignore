@@ -10,3 +10,6 @@ client/public/*.apk
 release/
 *.log
 .env
+*firebase-adminsdk*.json
+google-services*.json
+client/android/app/google-services.json
